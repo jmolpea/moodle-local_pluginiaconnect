@@ -106,7 +106,9 @@ final class extension_test extends \advanced_testcase {
         $this->assertSame(\local_pcctest\pluginiaconnect\good_read::class, tool_registry::get('get_pcctest_summary'));
         $this->assertSame('local_pcctest', loader::component_of('get_pcctest_summary'));
         $this->assertNull(tool_registry::get('get_pcctest_prompt'));
-        $this->assertCount(count($base) + count(loader::tools()), tool_registry::all());
+        // Tools that need what this version of Moodle lacks are left out of all() (D27).
+        $available = array_filter($base, [tool_registry::class, 'available']);
+        $this->assertCount(count($available) + count(loader::tools()), tool_registry::all());
         // Its catalogue holds the accepted tool only, in the format the gateway reads.
         $catalog = loader::catalog('local_pcctest');
         $this->assertSame('local_pcctest', $catalog['component']);

@@ -16,10 +16,14 @@
 
 namespace local_pluginiaconnect;
 
+use local_pluginiaconnect\extension\loader;
 use local_pluginiaconnect\local\mcp\tool_registry;
 use local_pluginiaconnect\local\policy\profile;
 use local_pluginiaconnect\local\policy\scope;
+use local_pluginiaconnect\local\policy\site_policy;
+use local_pluginiaconnect\local\tool\read\get_ai_usage_report;
 use local_pluginiaconnect\local\tool\tool;
+use local_pluginiaconnect\local\urls;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\mcp\tool_registry::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\tool_definition::class)]
@@ -35,6 +39,34 @@ use local_pluginiaconnect\local\tool\tool;
  * @covers     \local_pluginiaconnect\local\tool\tool_requirement
  */
 final class mcp_catalog_test extends \advanced_testcase {
+    /** @var string[] The standard connection (amendment 3, D31): its 68 tools of the plugin, in the order of tools/list. */
+    private const BASE_TOOLS = [
+        'get_connection_info', 'list_my_courses', 'search_courses', 'get_course_outline', 'list_upcoming_deadlines',
+        'get_assignment_details', 'list_course_announcements', 'get_my_grades', 'get_my_course_progress',
+        'list_course_participants', 'list_submissions_to_grade', 'get_submission', 'get_course_grade_summary',
+        'get_course_completion_report', 'list_inactive_participants', 'list_categories', 'get_course_enrolment_summary',
+        'find_users', 'get_site_status', 'list_scheduled_tasks', 'list_installed_plugins', 'get_pending_action_status',
+        'get_course_activity_log', 'get_activity_participation_report', 'get_activity_completion_report',
+        'get_quiz_attempts_report', 'get_course_progress_summary', 'list_overdue_submissions', 'list_course_forums',
+        'list_forum_discussions', 'get_forum_discussion', 'get_forum_participation_summary', 'get_site_activity_summary',
+        'list_failed_tasks', 'get_site_checks', 'list_custom_reports', 'get_custom_report_rows', 'describe_report_sources',
+        'get_system_report_rows', 'get_course_activity_views', 'get_backup_status', 'list_course_insights',
+        'get_ai_usage_report', 'list_course_groups', 'list_assignment_status', 'get_gradebook_matrix',
+        'get_course_completion_criteria', 'list_my_calendar_events', 'get_my_assignment_status', 'list_my_quiz_attempts',
+        'get_activity_content', 'list_course_contacts', 'search_glossary', 'get_my_activity_results', 'list_my_badges',
+        'list_my_learning_plans', 'save_assignment_grade', 'post_course_announcement', 'send_message_to_participants',
+        'set_activity_visibility', 'update_assignment_dates', 'enrol_users_in_course', 'set_enrolment_status',
+        'create_course', 'set_user_suspension', 'post_forum_discussion', 'reply_to_forum_post', 'create_custom_report',
+    ];
+
+    /** @var string SHA-256 of the 68 definitions of the standard connection as written to catalog/tools.json. */
+    private const BASE_FINGERPRINT = 'a646c1b50554475326419decbc2662ea561f045b74ff4e0334763172c4d8908f';
+
+    /** @var string[] The extension tools of the standard connection: the batch of Pluginia Analytics 1.2.0. */
+    private const BASE_EXTENSION_TOOLS = [
+        'get_analytics_course_report', 'get_analytics_site_report', 'get_analytics_messaging_settings',
+    ];
+
     /** @var string[] Patterns that would turn a description into an instruction for the model. */
     private const INSTRUCTION_PATTERNS = [
         '/\bignore\b/i', '/\byou must\b/i', '/\byou should\b/i', '/\balways call\b/i', '/\bnever call\b/i',
@@ -122,8 +154,12 @@ final class mcp_catalog_test extends \advanced_testcase {
                 $this->assertIsArray($class::output_fields($candidate));
             }
         }
-        $this->assertCount(46, tool_registry::base());
-        $this->assertGreaterThanOrEqual(46, count($names));
+        $this->assertCount(136, tool_registry::base());
+        // The AI usage report of courses only exists from Moodle 5.x (D27): there it is listed, in 4.5 it is not.
+        $this->assertCount(
+            tool_registry::available(get_ai_usage_report::class) ? 136 : 135,
+            array_intersect_key(tool_registry::all(), tool_registry::base())
+        );
     }
 
     public function test_instruction_patterns_catch_bad_descriptions(): void {
@@ -204,13 +240,115 @@ final class mcp_catalog_test extends \advanced_testcase {
                 $this->assertDoesNotMatchRegularExpression($pattern, (string) $property, "{$name}.{$property}");
             }
         }
-        $this->assertSame(11, $writes);
+        $this->assertSame(39, $writes);
         foreach (['as_user', 'author_id', 'from_user', 'on_behalf_of', 'sender_id'] as $bad) {
             $this->assertMatchesRegularExpression($pattern, $bad);
         }
         // The arguments that name people are the people acted on, never who acts.
         foreach (['user_id', 'user_ids', 'course_id', 'assignment_id'] as $good) {
             $this->assertDoesNotMatchRegularExpression($pattern, $good);
+        }
+    }
+
+    /**
+     * D21 and amendment 3, part B: no connection sees more than 71 tools while tools/list does not page. An
+     * administrator with every tool switched on sees the whole base catalogue plus the extension tools, so the base
+     * catalogue plus the 3 tools of the only extension batch open (Pluginia Analytics) must stay within the ceiling.
+     * Amendment 3, D31: the ceiling applies to each endpoint on its own, counting its whole catalogue; extension
+     * tools always belong to the standard endpoint.
+     */
+    public function test_no_connection_sees_more_than_71_tools(): void {
+        $this->resetAfterTest();
+        $this->assertSame(71, tool_registry::MAX_PER_CONNECTION);
+        // Counted from the registry itself: the static catalogue of each endpoint plus the extension tools the loader
+        // really accepts (always on the standard endpoint), and, on the standard endpoint, never fewer than the seats
+        // of the extension batches already open (self::BASE_EXTENSION_TOOLS), installed here or not.
+        $static = [urls::ENDPOINT_BASE => 0, urls::ENDPOINT_EXTENDED => 0];
+        foreach (tool_registry::base() as $class) {
+            $static[tool_registry::endpoint_of($class)]++;
+        }
+        $loaded = array_keys(loader::tools());
+        foreach ($loaded as $name) {
+            $this->assertSame(urls::ENDPOINT_BASE, tool_registry::endpoint_of(loader::tools()[$name]), $name);
+        }
+        $static[urls::ENDPOINT_BASE] += count(array_unique(array_merge($loaded, self::BASE_EXTENSION_TOOLS)));
+        foreach ($static as $endpoint => $count) {
+            $this->assertLessThanOrEqual(tool_registry::MAX_PER_CONNECTION, $count, $endpoint);
+        }
+        foreach ([urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED] as $endpoint) {
+            $this->assertLessThanOrEqual(
+                tool_registry::MAX_PER_CONNECTION,
+                count(tool_registry::all_for_endpoint($endpoint)),
+                "Registry of {$endpoint}"
+            );
+        }
+        foreach (array_keys(tool_registry::all()) as $name) {
+            foreach (profile::all() as $profile) {
+                set_config("tool_{$name}_{$profile}", 1, 'local_pluginiaconnect');
+            }
+        }
+        $seen = 0;
+        foreach ([urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED] as $endpoint) {
+            $max = 0;
+            foreach (profile::all() as $profile) {
+                $usable = site_policy::usable_tools($profile, scope::all(), null, $endpoint);
+                $this->assertLessThanOrEqual(tool_registry::MAX_PER_CONNECTION, count($usable), "{$endpoint} {$profile}");
+                $max = max($max, count($usable));
+            }
+            $this->assertSame(count(tool_registry::all_for_endpoint($endpoint)), $max, "Administrator on {$endpoint}");
+            $seen += $max;
+        }
+        $this->assertSame(count(tool_registry::all()), $seen, 'The administrator sees every available tool');
+        // Without the AI usage report (Moodle 4.5) the tool is neither listed nor found, but stays in the file.
+        $available = tool_registry::available(get_ai_usage_report::class);
+        $this->assertSame($available, tool_registry::get('get_ai_usage_report') !== null);
+        $this->assertSame($available, isset(tool_registry::all()['get_ai_usage_report']));
+        $this->assertTrue(tool_registry::is_base('get_ai_usage_report'));
+        $this->assertContains('get_ai_usage_report', array_column(tool_registry::catalog()['tools'], 'name'));
+    }
+
+    /**
+     * Amendment 3, D31: the standard connection does not change. Its catalogue is exactly these 68 tools of the
+     * plugin, in this order, plus the 3 of Pluginia Analytics: 71. Any tool added to it, removed from it or moved
+     * to the extended connection makes this test fail. The extended connection has every other tool of the plugin.
+     */
+    public function test_the_standard_connection_is_exactly_the_71_tools(): void {
+        $base = array_keys(array_filter(
+            tool_registry::base(),
+            fn(string $class): bool => tool_registry::endpoint_of($class) === urls::ENDPOINT_BASE
+        ));
+        $this->assertSame(self::BASE_TOOLS, $base);
+        $this->assertCount(68, self::BASE_TOOLS);
+        $this->assertCount(71, array_merge(self::BASE_TOOLS, self::BASE_EXTENSION_TOOLS));
+        foreach (array_keys(loader::tools()) as $name) {
+            $this->assertContains($name, self::BASE_EXTENSION_TOOLS, "{$name}: a new extension batch changes the base");
+        }
+        $extended = array_keys(array_filter(
+            tool_registry::base(),
+            fn(string $class): bool => tool_registry::endpoint_of($class) === urls::ENDPOINT_EXTENDED
+        ));
+        $this->assertSame([], array_intersect($extended, self::BASE_TOOLS));
+        $this->assertCount(count(tool_registry::base()) - 68, $extended);
+        $this->assertLessThanOrEqual(tool_registry::MAX_PER_CONNECTION, count($extended));
+        // The definitions of the standard connection, schemas included, are pinned by their fingerprint (review
+        // 1126-04: a write of the extended connection once changed the output schema of get_pending_action_status).
+        $standard = array_values(array_filter(
+            tool_registry::catalog()['tools'],
+            fn(array $entry): bool => in_array($entry['name'], self::BASE_TOOLS, true)
+        ));
+        $this->assertCount(68, $standard);
+        $this->assertSame(
+            self::BASE_FINGERPRINT,
+            hash('sha256', json_encode($standard, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
+            'A definition of the standard connection changed: that is a catalogue change of the base (spec 19.3).'
+        );
+        // The catalogue file keeps the standard part byte for byte: no endpoint field on its tools.
+        foreach (tool_registry::catalog()['tools'] as $entry) {
+            $this->assertSame(
+                in_array($entry['name'], self::BASE_TOOLS, true) ? null : urls::ENDPOINT_EXTENDED,
+                $entry['x-pluginia']['endpoint'] ?? null,
+                $entry['name']
+            );
         }
     }
 

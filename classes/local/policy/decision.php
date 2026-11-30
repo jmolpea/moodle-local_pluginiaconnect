@@ -67,7 +67,8 @@ final class decision {
         if (eligibility::access_denial($user) !== null) {
             return decision_result::deny('permission_denied', 'Your account may no longer use the connector on this site.');
         }
-        $class = tool_registry::get($toolname);
+        // A tool of the other endpoint (D31) is treated exactly like a tool that does not exist.
+        $class = tool_registry::get_for_grant($toolname, $grant);
         if ($class === null) {
             return decision_result::deny('tool_disabled', 'This action does not exist.');
         }
@@ -112,7 +113,7 @@ final class decision {
         string $toolname,
         \context $context
     ): decision_result {
-        $class = tool_registry::get($toolname);
+        $class = tool_registry::get_for_grant($toolname, $grant);
         if ($class === null) {
             return decision_result::deny('tool_disabled', 'This action does not exist.');
         }

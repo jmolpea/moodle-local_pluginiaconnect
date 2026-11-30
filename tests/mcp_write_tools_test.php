@@ -68,7 +68,7 @@ final class mcp_write_tools_test extends \advanced_testcase {
     /** @var string[] Names of the write tools. */
     private const WRITE_TOOLS = ['save_assignment_grade', 'post_course_announcement', 'send_message_to_participants',
         'set_activity_visibility', 'update_assignment_dates', 'enrol_users_in_course', 'set_enrolment_status',
-        'create_course', 'set_user_suspension', 'post_forum_discussion', 'reply_to_forum_post'];
+        'create_course', 'set_user_suspension', 'post_forum_discussion', 'reply_to_forum_post', 'create_custom_report'];
 
     /** @var \stdClass Category. */
     private $category;
@@ -288,6 +288,7 @@ final class mcp_write_tools_test extends \advanced_testcase {
             $DB->count_records('role_assignments'),
             $DB->count_records('course'),
             $DB->get_records_menu('user', null, 'id', 'id, suspended'),
+            $DB->count_records('reportbuilder_report'),
         ]);
     }
 
@@ -337,6 +338,8 @@ final class mcp_write_tools_test extends \advanced_testcase {
                 'subject' => 'Exam topics', 'message' => 'Chapters 1 to 4.'], 'teacher', true, 'confirmation_required'],
             'reply_to_forum_post' => [$this->teacher, 'teacher', ['post_id' => (int) $this->post->id,
                 'message' => 'Yes, chapter 4 is included.'], 'teacher', true, 'confirmation_required'],
+            'create_custom_report' => [$this->manager, 'manager', ['name' => 'Matrix report', 'source' => 'users',
+                'columns' => ['user:fullname']], 'manager', false, 'confirmation_required'],
         ];
     }
 
@@ -356,7 +359,7 @@ final class mcp_write_tools_test extends \advanced_testcase {
             $this->assertNotSame('', $result->envelope['data']['summary'], $tool);
             $this->assertSame($before, $this->fingerprint(), "{$tool} changed something on its first call");
         }
-        $this->assertSame(11, $DB->count_records(action_store::TABLE, ['status' => 'pending']));
+        $this->assertSame(12, $DB->count_records(action_store::TABLE, ['status' => 'pending']));
         $this->assertSame(0, $DB->count_records(action_store::TABLE, ['status' => 'executed']));
     }
 
@@ -1122,7 +1125,8 @@ final class mcp_write_tools_test extends \advanced_testcase {
         // There is no tool that grades several students, and one grade needs its own confirmation.
         foreach (tool_registry::all() as $name => $class) {
             if ($class::requirement()->scope === 'grades.write') {
-                $this->assertSame('save_assignment_grade', $name);
+                // The manual grade item of the extended connection (D31) grades one student too, with approval.
+                $this->assertContains($name, ['save_assignment_grade', 'set_manual_grade_item_value']);
                 $this->assertArrayNotHasKey('user_ids', $class::definition()->properties);
             }
         }
@@ -1162,8 +1166,8 @@ final class mcp_write_tools_test extends \advanced_testcase {
         // Roles that may make changes in the course, at site level and in the category.
         $canwrite = ['editingteacher', 'manager', 'admin'];
         $calls = $this->valid_calls();
-        $this->assertCount(46, tool_registry::base());
-        $this->assertCount(11, $calls);
+        $this->assertCount(136, tool_registry::base());
+        $this->assertCount(12, $calls);
         $before = $this->fingerprint();
 
         $cases = 0;
@@ -1206,7 +1210,7 @@ final class mcp_write_tools_test extends \advanced_testcase {
             }
         }
         $sink->close();
-        $this->assertSame(11 * 4 * 6 * 2 * 2, $cases, 'No cell of the matrix without a case');
+        $this->assertSame(12 * 4 * 6 * 2 * 2, $cases, 'No cell of the matrix without a case');
         $this->assertSame($before, $this->fingerprint(), 'Not one of the calls of the matrix changed anything');
     }
 }

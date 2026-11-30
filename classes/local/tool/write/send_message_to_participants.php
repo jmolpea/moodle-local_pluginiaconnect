@@ -39,8 +39,62 @@ use local_pluginiaconnect\local\tool\write_tool;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class send_message_to_participants extends write_tool {
-    /** @var int Recipients a connection may reach per day. */
+    /** @var int Recipients a connection may reach per day, and also a user across all their connections. */
     public const DAILY_RECIPIENTS = 200;
+
+    /** @var string Counter of the recipients of a user across all their connections (review 3). */
+    public const USER_BUCKET = 'message_recipients_user';
+
+    /**
+     * The daily recipient counters a message charges: one of the connection, shared by the messaging tools, and one
+     * of the user across all their connections, so that a second connection (standard and extended) does not give a
+     * second daily budget (review 3).
+     *
+     * @param call_context $call Call context.
+     * @return array List of [bucket, subject, who, for the message].
+     */
+    public static function recipient_budgets(call_context $call): array {
+        return [
+            ['message_recipients', (string) $call->grant->grantid, 'This connection'],
+            [self::USER_BUCKET, (string) (int) $call->user->id, 'Your account'],
+        ];
+    }
+
+    /**
+     * Refuses a message to more recipients than are left today in any of the counters.
+     *
+     * @param call_context $call Call context.
+     * @param int $count Recipients of the message.
+     * @return void
+     * @throws tool_exception limit_exceeded.
+     */
+    public static function require_recipient_budget(call_context $call, int $count): void {
+        foreach (self::recipient_budgets($call) as [$bucket, $subject, $who]) {
+            $used = rate_limiter::current($bucket, $subject, DAYSECS);
+            if ($used + $count > self::DAILY_RECIPIENTS) {
+                throw new tool_exception('limit_exceeded', "{$who} can message " . self::DAILY_RECIPIENTS
+                    . ' recipients per day and has ' . max(0, self::DAILY_RECIPIENTS - $used) . ' left today.');
+            }
+        }
+    }
+
+    /**
+     * Charges the recipients to every counter, under a lock; refused if they cannot be counted.
+     *
+     * @param call_context $call Call context.
+     * @param int $count Recipients of the message.
+     * @return void
+     * @throws tool_exception limit_exceeded.
+     */
+    public static function charge_recipient_budget(call_context $call, int $count): void {
+        foreach (self::recipient_budgets($call) as [$bucket, $subject]) {
+            for ($i = 0; $i < $count; $i++) {
+                if (!rate_limiter::hit($bucket, $subject, self::DAILY_RECIPIENTS, DAYSECS, true)) {
+                    throw new tool_exception('limit_exceeded', 'The daily number of message recipients has been reached.');
+                }
+            }
+        }
+    }
 
     /**
      * Tool name.
@@ -144,14 +198,7 @@ final class send_message_to_participants extends write_tool {
             }
             $recipients[$id] = $visible[$id];
         }
-        $used = rate_limiter::current('message_recipients', (string) $call->grant->grantid, DAYSECS);
-        if ($used + count($recipients) > self::DAILY_RECIPIENTS) {
-            throw new tool_exception(
-                'limit_exceeded',
-                'This connection can message ' . self::DAILY_RECIPIENTS . ' recipients per day and has '
-                    . max(0, self::DAILY_RECIPIENTS - $used) . ' left today.'
-            );
-        }
+        self::require_recipient_budget($call, count($recipients));
         $message = self::caller_text((string) $args['message'], 4000);
         if ($message === '') {
             throw new tool_exception('validation_error', "'message' must contain visible text.");
@@ -187,12 +234,7 @@ final class send_message_to_participants extends write_tool {
     public function execute(array $args, call_context $call): tool_result {
         $plan = self::plan($args, $call);
         // The daily allowance is used up before sending, under a lock, and refused if it cannot be counted.
-        $subject = (string) $call->grant->grantid;
-        foreach ($plan['recipients'] as $unused) {
-            if (!rate_limiter::hit('message_recipients', $subject, self::DAILY_RECIPIENTS, DAYSECS, true)) {
-                throw new tool_exception('limit_exceeded', 'This connection has reached its daily number of message recipients.');
-            }
-        }
+        self::charge_recipient_budget($call, count($plan['recipients']));
         $messages = [];
         foreach (array_keys($plan['recipients']) as $userid) {
             $messages[] = ['touserid' => $userid, 'text' => $plan['message'], 'textformat' => FORMAT_PLAIN];

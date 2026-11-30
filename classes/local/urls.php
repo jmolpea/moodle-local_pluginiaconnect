@@ -48,6 +48,12 @@ final class urls {
      */
     public const MANUAL = 'https://claude.ai/artifact/XSFJRPaBcavfAJyFBo7K2Y';
 
+    /** @var string The standard connection: the MCP endpoint every existing grant was issued for. */
+    public const ENDPOINT_BASE = 'base';
+
+    /** @var string The extended connection (amendment 3, D31): a second MCP endpoint with its own tools. */
+    public const ENDPOINT_EXTENDED = 'extended';
+
     /**
      * Base URL of the plugin, without trailing slash.
      *
@@ -83,6 +89,75 @@ final class urls {
      */
     public static function resource_metadata(): string {
         return self::issuer() . '/resource-metadata';
+    }
+
+    /**
+     * Canonical URL of the extended MCP endpoint (amendment 3, D31). It is an OAuth resource of its own.
+     *
+     * @return string
+     */
+    public static function resource_extended(): string {
+        return self::base() . '/mcp_extended.php';
+    }
+
+    /**
+     * URL of the protected resource metadata document of the extended endpoint.
+     *
+     * @return string
+     */
+    public static function resource_metadata_extended(): string {
+        return self::issuer() . '/resource-metadata-extended';
+    }
+
+    /**
+     * The OAuth resource of an endpoint.
+     *
+     * @param string $endpoint One of the ENDPOINT_* constants.
+     * @return string
+     */
+    public static function resource_for(string $endpoint): string {
+        return $endpoint === self::ENDPOINT_EXTENDED ? self::resource_extended() : self::resource();
+    }
+
+    /**
+     * The protected resource metadata document of an endpoint.
+     *
+     * @param string $endpoint One of the ENDPOINT_* constants.
+     * @return string
+     */
+    public static function resource_metadata_for(string $endpoint): string {
+        return $endpoint === self::ENDPOINT_EXTENDED ? self::resource_metadata_extended() : self::resource_metadata();
+    }
+
+    /**
+     * The endpoint a resource indicator designates, or null when it is not one of this site's MCP endpoints.
+     *
+     * @param string $resource Resource indicator or the resource stored in a grant.
+     * @return string|null One of the ENDPOINT_* constants.
+     */
+    public static function endpoint_of(string $resource): ?string {
+        $canonical = self::canonical($resource);
+        if ($canonical === '') {
+            return null;
+        }
+        foreach ([self::ENDPOINT_BASE, self::ENDPOINT_EXTENDED] as $endpoint) {
+            if (hash_equals(self::canonical(self::resource_for($endpoint)), $canonical)) {
+                return $endpoint;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether a resource designates exactly one given endpoint. The MCP server of each endpoint only accepts
+     * grants issued for itself.
+     *
+     * @param string $resource Resource stored in a grant.
+     * @param string $endpoint One of the ENDPOINT_* constants.
+     * @return bool
+     */
+    public static function is_endpoint_resource(string $resource, string $endpoint): bool {
+        return self::endpoint_of($resource) === $endpoint;
     }
 
     /**
@@ -155,13 +230,13 @@ final class urls {
     }
 
     /**
-     * Whether a resource indicator received from a client designates this site's MCP endpoint.
+     * Whether a resource indicator received from a client designates one of this site's MCP endpoints (the
+     * standard one or the extended one). Use {@see self::is_endpoint_resource()} to tell them apart.
      *
      * @param string $resource Value of the "resource" parameter.
      * @return bool
      */
     public static function is_own_resource(string $resource): bool {
-        $canonical = self::canonical($resource);
-        return $canonical !== '' && hash_equals(self::canonical(self::resource()), $canonical);
+        return self::endpoint_of($resource) !== null;
     }
 }

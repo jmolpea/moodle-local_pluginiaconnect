@@ -117,11 +117,13 @@ final class site_policy {
      * @param string $profile Profile of the token.
      * @param string[] $scopes Scopes of the token.
      * @param string|null $actorid Assistant identifier declared by the gateway.
+     * @param string|null $endpoint Only the tools of this endpoint (urls::ENDPOINT_*); null for every endpoint.
      * @return string[] Tool name => class name.
      */
-    public static function usable_tools(string $profile, array $scopes, ?string $actorid = null): array {
+    public static function usable_tools(string $profile, array $scopes, ?string $actorid = null, ?string $endpoint = null): array {
         $usable = [];
-        foreach (tool_registry::all() as $name => $class) {
+        $catalogue = $endpoint === null ? tool_registry::all() : tool_registry::all_for_endpoint($endpoint);
+        foreach ($catalogue as $name => $class) {
             $requirement = $class::requirement();
             if (
                 !profile::at_least($profile, $requirement->profile)
@@ -143,11 +145,12 @@ final class site_policy {
      * Scopes that have at least one usable tool for a profile.
      *
      * @param string $profile Profile.
+     * @param string|null $endpoint Only the tools of this endpoint (urls::ENDPOINT_*); null for every endpoint.
      * @return string[]
      */
-    public static function scopes_with_active_tools(string $profile): array {
+    public static function scopes_with_active_tools(string $profile, ?string $endpoint = null): array {
         $scopes = [];
-        foreach (self::usable_tools($profile, scope::all()) as $class) {
+        foreach (self::usable_tools($profile, scope::all(), null, $endpoint) as $class) {
             $scopes[$class::requirement()->scope] = true;
         }
         return array_keys($scopes);
@@ -166,14 +169,15 @@ final class site_policy {
      * Read from the settings on every call: a change of the settings or of the tool matrix applies to the
      * next request. Catalogue order, no duplicates, known scopes only.
      *
+     * @param string|null $endpoint Only the tools of this endpoint (amendment 3, D31); null for all of them.
      * @return string[]
      */
-    public static function advertised_scopes(): array {
+    public static function advertised_scopes(?string $endpoint = null): array {
         $wanted = scope::BASELINE;
         if (config::string('advertisedscopes') === self::ADVERTISE_ACTIVE && self::is_enabled()) {
             foreach (profile::all() as $profile) {
                 if (config::bool(profile::setting($profile))) {
-                    $wanted = array_merge($wanted, self::scopes_with_active_tools($profile));
+                    $wanted = array_merge($wanted, self::scopes_with_active_tools($profile, $endpoint));
                 }
             }
         }
@@ -185,11 +189,12 @@ final class site_policy {
      *
      * @param string $profile Profile.
      * @param string[] $scopes Scopes.
+     * @param string|null $endpoint Only the tools of this endpoint (urls::ENDPOINT_*); null for every endpoint.
      * @return string[]
      */
-    public static function describe_tools(string $profile, array $scopes): array {
+    public static function describe_tools(string $profile, array $scopes, ?string $endpoint = null): array {
         $titles = [];
-        foreach (self::usable_tools($profile, $scopes) as $class) {
+        foreach (self::usable_tools($profile, $scopes, null, $endpoint) as $class) {
             $titles[] = $class::definition()->title;
         }
         return $titles;

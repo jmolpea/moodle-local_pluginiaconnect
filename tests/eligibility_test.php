@@ -315,8 +315,10 @@ final class eligibility_test extends \advanced_testcase {
 
         $readonly = scope::granted(null, profile::TEACHER, false, $editing->id);
         // The scopes of the areas are cut later, by the boxes the user ticks on the consent page.
+        // notifications.read is a scope of the extended connection only; the cut by active tools of the endpoint
+        // keeps it out of the standard one.
         $this->assertSame(['profile', 'courses.read', 'grades.read', 'participants.read', 'reports.read', 'forums.read',
-            'extensions.read', 'offline_access'], $readonly);
+            'extensions.read', 'notifications.read', 'conversations.read', 'offline_access'], $readonly);
         $this->assertSame(
             ['profile', 'courses.read', 'grades.read', 'participants.read', 'offline_access'],
             scope::within_areas($readonly, [])

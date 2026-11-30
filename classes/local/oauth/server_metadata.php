@@ -83,10 +83,30 @@ final class server_metadata {
      * @return array
      */
     public static function protected_resource(): array {
+        return self::protected_resource_for(urls::ENDPOINT_BASE);
+    }
+
+    /**
+     * Protected resource metadata (RFC 9728) of the extended connection (amendment 3, D31). Same authorization
+     * server and same scopes as the standard one; only the resource changes.
+     *
+     * @return array
+     */
+    public static function protected_resource_extended(): array {
+        return self::protected_resource_for(urls::ENDPOINT_EXTENDED);
+    }
+
+    /**
+     * Protected resource metadata of one endpoint.
+     *
+     * @param string $endpoint urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     * @return array
+     */
+    private static function protected_resource_for(string $endpoint): array {
         return [
-            'resource' => urls::resource(),
+            'resource' => urls::resource_for($endpoint),
             'authorization_servers' => [urls::issuer()],
-            'scopes_supported' => site_policy::advertised_scopes(),
+            'scopes_supported' => site_policy::advertised_scopes($endpoint),
             'bearer_methods_supported' => ['header'],
             'resource_documentation' => urls::DOCUMENTATION,
         ];

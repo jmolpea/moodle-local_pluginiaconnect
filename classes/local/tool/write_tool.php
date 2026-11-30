@@ -17,6 +17,7 @@
 namespace local_pluginiaconnect\local\tool;
 
 use local_pluginiaconnect\local\guardrail\text_sanitizer;
+use local_pluginiaconnect\local\urls;
 
 /**
  * Base class of the tools that change something on the site.
@@ -107,9 +108,16 @@ abstract class write_tool extends base_tool {
      * @return string
      */
     protected static function approval_text(): string {
-        return ' It changes nothing by itself: it creates a pending action and returns a link to a page on the site '
-            . "where the signed-in user reviews the change and approves or rejects it. The tool 'get_pending_action_status' "
-            . 'returns the outcome.';
+        $text = ' It changes nothing by itself: it creates a pending action and returns a link to a page on the site '
+            . 'where the signed-in user reviews the change and approves or rejects it.';
+        // The status tool of the standard connection only sees the actions of its own grant: a tool of the extended
+        // connection points to the page of the site and to the status tool of its own connection (encargo 1126-05).
+        // That status tool starts off (D23), so the text holds whether or not the administrator switched it on.
+        if (method_exists(static::class, 'endpoint') && static::endpoint() === urls::ENDPOINT_EXTENDED) {
+            return $text . " The outcome is shown on that page of the site; if the tool 'get_extended_action_status' "
+                . 'is available, it returns it.';
+        }
+        return $text . " The tool 'get_pending_action_status' returns the outcome.";
     }
 
     /**

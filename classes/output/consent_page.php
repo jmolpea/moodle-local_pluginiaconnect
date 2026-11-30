@@ -22,6 +22,7 @@ use local_pluginiaconnect\local\oauth\client;
 use local_pluginiaconnect\local\oauth\redirect_policy;
 use local_pluginiaconnect\local\policy\scope;
 use local_pluginiaconnect\local\policy\site_policy;
+use local_pluginiaconnect\local\urls;
 
 /**
  * Data of the consent page.
@@ -97,7 +98,7 @@ final class consent_page implements \renderable, \templatable {
      */
     public static function offers_changes(authorization_request $request, int $userid, array $profiles): bool {
         foreach ($profiles as $profile) {
-            $active = site_policy::scopes_with_active_tools($profile);
+            $active = site_policy::scopes_with_active_tools($profile, $request->endpoint);
             foreach (scope::granted($request->scopes, $profile, true, $userid, $active) as $name) {
                 if (scope::is_write($name)) {
                     return true;
@@ -121,13 +122,13 @@ final class consent_page implements \renderable, \templatable {
         $areas = [];
         foreach (array_keys(scope::AREAS) as $area) {
             foreach ($profiles as $profile) {
-                $active = site_policy::scopes_with_active_tools($profile);
+                $active = site_policy::scopes_with_active_tools($profile, $request->endpoint);
                 $granted = scope::granted($request->scopes, $profile, $canwrite, $userid, $active);
                 $within = array_values(array_intersect($granted, scope::AREAS[$area]));
                 if ($within) {
                     $areas[$area] = array_values(array_unique(array_merge(
                         $areas[$area] ?? [],
-                        site_policy::describe_tools($profile, $within)
+                        site_policy::describe_tools($profile, $within, $request->endpoint)
                     )));
                 }
             }
@@ -138,6 +139,10 @@ final class consent_page implements \renderable, \templatable {
     /**
      * Areas the user already granted to this application in a connection that is still active: their boxes
      * start ticked, every other box starts empty.
+     *
+     * Only connections to the same endpoint count (D31: the standard and the extended connection are separate
+     * grants), and, when the request names its assistant, only those of the same assistant: through the gateway
+     * every assistant shares one client.
      *
      * @param authorization_request $request Request.
      * @param int $userid User who is asked.
@@ -150,9 +155,15 @@ final class consent_page implements \renderable, \templatable {
             'local_pluginiaconnect_grant',
             ['userid' => $userid, 'clientid' => $request->client->id, 'status' => 1],
             '',
-            'id, scopes'
+            'id, scopes, resource, actorid'
         );
         foreach ($grants as $grant) {
+            if (!urls::is_endpoint_resource((string) $grant->resource, $request->endpoint)) {
+                continue;
+            }
+            if ($request->actorid !== null && (string) $grant->actorid !== $request->actorid) {
+                continue;
+            }
             foreach (scope::parse((string) $grant->scopes) as $name) {
                 $area = scope::area_of($name);
                 if ($area !== null) {
@@ -200,7 +211,7 @@ final class consent_page implements \renderable, \templatable {
         // The option to read and change is shown only when it adds at least one action to some profile.
         $canwrite = $this->canwrite && self::offers_changes($request, (int) $this->user->id, $this->profiles);
         foreach ($this->profiles as $index => $profile) {
-            $active = site_policy::scopes_with_active_tools($profile);
+            $active = site_policy::scopes_with_active_tools($profile, $request->endpoint);
             // The tools of the areas are listed under their own boxes.
             $readscopes = scope::within_areas(
                 scope::granted($request->scopes, $profile, false, (int) $this->user->id, $active),
@@ -210,8 +221,9 @@ final class consent_page implements \renderable, \templatable {
                 scope::granted($request->scopes, $profile, true, (int) $this->user->id, $active),
                 []
             ) : $readscopes;
-            $readtools = site_policy::describe_tools($profile, $readscopes);
-            $writetools = array_values(array_diff(site_policy::describe_tools($profile, $allscopes), $readtools));
+            $readtools = site_policy::describe_tools($profile, $readscopes, $request->endpoint);
+            $alltools = site_policy::describe_tools($profile, $allscopes, $request->endpoint);
+            $writetools = array_values(array_diff($alltools, $readtools));
             $profiles[] = [
                 'value' => $profile,
                 'id' => 'pc-profile-' . $profile,
@@ -249,6 +261,7 @@ final class consent_page implements \renderable, \templatable {
                 'site' => format_string($SITE->fullname, true, ['context' => \context_system::instance(), 'escape' => false]),
                 'user' => fullname($this->user),
             ]),
+            'connectionkind' => get_string('connection_endpoint_' . $request->endpoint, $component),
             'clientname' => $request->client->name,
             'clienthost' => $request->client->host(),
             'redirecthost' => (string) parse_url($request->redirecturi, PHP_URL_HOST),

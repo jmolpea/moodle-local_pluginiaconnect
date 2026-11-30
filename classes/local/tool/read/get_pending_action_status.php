@@ -26,6 +26,7 @@ use local_pluginiaconnect\local\tool\tool_definition;
 use local_pluginiaconnect\local\tool\tool_exception;
 use local_pluginiaconnect\local\tool\tool_requirement;
 use local_pluginiaconnect\local\tool\tool_result;
+use local_pluginiaconnect\local\urls;
 
 /**
  * Tool: get_pending_action_status.
@@ -164,7 +165,9 @@ final class get_pending_action_status extends base_tool {
      */
     private static function result_properties(): array {
         $properties = [];
-        foreach (tool_registry::all() as $class) {
+        // Only the write tools of the standard connection: the status tool belongs to it and only sees its own
+        // actions (review 1126-04), so the tools of the extended connection do not change its schema.
+        foreach (tool_registry::all_for_endpoint(urls::ENDPOINT_BASE) as $class) {
             if (!$class::requirement()->write) {
                 continue;
             }
@@ -192,7 +195,9 @@ final class get_pending_action_status extends base_tool {
      */
     private static function result_fields(string $profile): array {
         $fields = [];
-        foreach (tool_registry::all() as $class) {
+        // Only the write tools of the standard connection: the status tool belongs to it and only sees its own
+        // actions (review 1126-04), so the tools of the extended connection do not change its schema.
+        foreach (tool_registry::all_for_endpoint(urls::ENDPOINT_BASE) as $class) {
             if (!$class::requirement()->write) {
                 continue;
             }

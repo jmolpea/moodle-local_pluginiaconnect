@@ -59,7 +59,7 @@ final class connections {
         global $DB;
         [$where, $params] = self::where($userid, $clientid);
         $names = \core_user\fields::for_name()->get_sql('u', false, 'user', '', false)->selects;
-        $sql = "SELECT g.id, g.userid, g.clientid, g.profile, g.scopes, g.actor, g.actorid, g.timecreated,
+        $sql = "SELECT g.id, g.userid, g.clientid, g.profile, g.scopes, g.resource, g.actor, g.actorid, g.timecreated,
                        g.timelastused, g.timeabsoluteexpiry, c.name AS clientname, c.type AS clienttype,
                        c.clientid AS clientidentifier, $names
                   FROM {" . self::T_GRANT . "} g
@@ -170,6 +170,14 @@ final class connections {
             $user->$field = $record->{'user' . $field} ?? '';
         }
         $profile = profile::is_valid((string) $record->profile) ? (string) $record->profile : 'unknown';
+        // Standard or extended connection (D31): two connections of the same assistant are two grants.
+        // A resource that names neither endpoint (a changed site address, for instance) is shown as unknown, never as
+        // the standard connection: that grant is refused by both MCP servers.
+        $endpoint = urls::endpoint_of((string) ($record->resource ?? '')) ?? 'unknown';
+        $endpointstring = 'connection_endpoint_' . $endpoint;
+        if (!get_string_manager()->string_exists($endpointstring, config::COMPONENT)) {
+            $endpointstring = 'profile_unknown';
+        }
         return [
             'id' => (int) $record->id,
             'userid' => (int) $record->userid,
@@ -185,6 +193,8 @@ final class connections {
             'profilename' => get_string('profile_' . $profile, config::COMPONENT),
             'write' => $write,
             'levelname' => get_string($write ? 'level_write' : 'level_read', config::COMPONENT),
+            'endpoint' => $endpoint,
+            'endpointname' => get_string($endpointstring, config::COMPONENT),
             'timecreated' => (int) $record->timecreated,
             'created' => userdate($record->timecreated, get_string('strftimedatetimeshort', 'langconfig')),
             'lastused' => empty($record->timelastused)

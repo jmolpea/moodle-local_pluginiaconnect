@@ -58,6 +58,8 @@ final class authorization_request {
     public readonly ?string $actor;
     /** @var string|null Closed assistant identifier declared by the gateway. */
     public readonly ?string $actorid;
+    /** @var string MCP endpoint the resource parameter designates: urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED. */
+    public readonly string $endpoint;
 
     /**
      * Constructor.
@@ -69,6 +71,7 @@ final class authorization_request {
      * @param string[]|null $scopes Requested scopes.
      * @param string|null $actor Assistant name.
      * @param string|null $actorid Assistant identifier.
+     * @param string $endpoint Endpoint the resource designates.
      */
     private function __construct(
         client $client,
@@ -77,7 +80,8 @@ final class authorization_request {
         string $codechallenge,
         ?array $scopes,
         ?string $actor,
-        ?string $actorid
+        ?string $actorid,
+        string $endpoint
     ) {
         $this->client = $client;
         $this->redirecturi = $redirecturi;
@@ -86,6 +90,16 @@ final class authorization_request {
         $this->scopes = $scopes;
         $this->actor = $actor;
         $this->actorid = $actorid;
+        $this->endpoint = $endpoint;
+    }
+
+    /**
+     * Canonical OAuth resource of the endpoint this request asks access to. It is what the grant stores.
+     *
+     * @return string
+     */
+    public function resource(): string {
+        return urls::resource_for($this->endpoint);
     }
 
     /**
@@ -129,9 +143,10 @@ final class authorization_request {
             throw $fail('invalid_request', 'PKCE with the S256 method is required.');
         }
 
-        // 3. The resource must be exactly this site's MCP endpoint.
+        // 3. The resource must be exactly one of this site's MCP endpoints: the standard one or the extended one (D31).
         $resource = $get('resource');
-        if ($resource === null || !urls::is_own_resource($resource)) {
+        $endpoint = $resource === null ? null : urls::endpoint_of($resource);
+        if ($endpoint === null) {
             throw $fail('invalid_target', 'The resource parameter must be the MCP endpoint of this site.');
         }
 
@@ -159,7 +174,7 @@ final class authorization_request {
             }
         }
 
-        return new self($client, $redirecturi, $state, $challenge, $scopes, $actor, $actorid);
+        return new self($client, $redirecturi, $state, $challenge, $scopes, $actor, $actorid, $endpoint);
     }
 
     /**

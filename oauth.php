@@ -18,7 +18,7 @@
  * OAuth metadata documents, addressed by path.
  *
  * Routes: /.well-known/openid-configuration, /.well-known/oauth-authorization-server
- * and /resource-metadata. Public and read-only.
+ * /resource-metadata and /resource-metadata-extended. Public and read-only.
  *
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)

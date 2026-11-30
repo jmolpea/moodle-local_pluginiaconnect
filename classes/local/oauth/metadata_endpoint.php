@@ -41,6 +41,8 @@ final class metadata_endpoint {
             '/.well-known/openid-configuration' => 'authorization_server',
             '/.well-known/oauth-authorization-server' => 'authorization_server',
             '/resource-metadata' => 'protected_resource',
+            // Amendment 3, D31: the extended connection is an OAuth resource of its own.
+            '/resource-metadata-extended' => 'protected_resource_extended',
         ];
         if (!isset($documents[$path])) {
             return response::oauth_error(404, 'not_found', 'Unknown metadata document.');

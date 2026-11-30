@@ -44,9 +44,15 @@ final class server {
      * @param request $request Incoming request.
      * @param callable|null $authenticator For tests: function(string $token, ?string $ip): ?grant_context.
      * @param string|null $requestid Request identifier; generated when null.
+     * @param string $endpoint Endpoint that received the request: urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
      * @return response
      */
-    public static function handle(request $request, ?callable $authenticator = null, ?string $requestid = null): response {
+    public static function handle(
+        request $request,
+        ?callable $authenticator = null,
+        ?string $requestid = null,
+        string $endpoint = urls::ENDPOINT_BASE
+    ): response {
         if ($request->method() !== 'POST') {
             return response::json(405, [
                 'error' => 'method_not_allowed',
@@ -78,15 +84,16 @@ final class server {
         // Authentication comes before anything is read from the body.
         $token = $request->bearer_token();
         if ($token === null) {
-            return self::unauthorized(false);
+            return self::unauthorized(false, $endpoint);
         }
         $grant = self::authenticate($token, $request->ip(), $authenticator);
-        if ($grant === null || !urls::is_own_resource($grant->resource)) {
-            return self::unauthorized(true);
+        // Each endpoint only accepts grants issued for itself (D31): a token of the other one is like a foreign one.
+        if ($grant === null || !urls::is_endpoint_resource((string) $grant->resource, $endpoint)) {
+            return self::unauthorized(true, $endpoint);
         }
         $user = user_session::load($grant);
         if ($user === null) {
-            return self::unauthorized(true);
+            return self::unauthorized(true, $endpoint);
         }
 
         if ($request->content_type() !== 'application/json') {
@@ -313,8 +320,9 @@ final class server {
         }
         if ($outcome->missingscope !== null) {
             // Scope step-up: the HTTP challenge is what Claude reads, the result metadata is what ChatGPT reads.
+            $metadata = urls::resource_metadata_for(tool_registry::endpoint_of_grant($grant));
             $challenge = 'Bearer error="insufficient_scope", scope="' . $outcome->missingscope . '", resource_metadata="'
-                . urls::resource_metadata() . '", error_description="This action needs the ' . $outcome->missingscope
+                . $metadata . '", error_description="This action needs the ' . $outcome->missingscope
                 . ' scope."';
             $result['_meta'] = ($result['_meta'] ?? []) + ['mcp/www_authenticate' => $challenge];
             return jsonrpc::result($id, $result, 403, ['WWW-Authenticate' => $challenge]);
@@ -333,7 +341,8 @@ final class server {
             return [];
         }
         $tools = [];
-        foreach (site_policy::usable_tools($grant->profile, $grant->scopes, $grant->actorid) as $class) {
+        $endpoint = tool_registry::endpoint_of_grant($grant);
+        foreach (site_policy::usable_tools($grant->profile, $grant->scopes, $grant->actorid, $endpoint) as $class) {
             $tools[] = tool_registry::describe($class);
         }
         return $tools;
@@ -364,11 +373,12 @@ final class server {
      * lists the scopes the site advertises (setting "advertisedscopes"): assistants ask for exactly these.
      *
      * @param bool $tokensent Whether a token was sent and rejected.
+     * @param string $endpoint Endpoint that received the request: the challenge points to its own metadata.
      * @return response
      */
-    private static function unauthorized(bool $tokensent): response {
-        $challenge = 'Bearer resource_metadata="' . urls::resource_metadata() . '", scope="'
-            . implode(' ', site_policy::advertised_scopes()) . '"';
+    private static function unauthorized(bool $tokensent, string $endpoint): response {
+        $challenge = 'Bearer resource_metadata="' . urls::resource_metadata_for($endpoint) . '", scope="'
+            . implode(' ', site_policy::advertised_scopes($endpoint)) . '"';
         if ($tokensent) {
             $challenge .= ', error="invalid_token"';
         }
