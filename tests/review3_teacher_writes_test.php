@@ -29,6 +29,16 @@ global $CFG;
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/mcp_fixture.php');
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schema_check.php');
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\award_badge::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\set_activity_completion_override::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\mark_course_complete_by_role::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\reply_my_conversation::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_database_entry::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_glossary_entry::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\set_manual_grade_item_value::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\create_course_event::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\add_group_member::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\assign_group_to_grouping::class)]
 /**
  * Review 3 of the teacher writes: recipients of badges as strict as the core, summaries that say what really happens,
  * one recipient per reply, open databases, groups mode of calendar events and no approval requests for changes that
@@ -49,16 +59,6 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @covers     \local_pluginiaconnect\local\tool\write\add_group_member
  * @covers     \local_pluginiaconnect\local\tool\write\assign_group_to_grouping
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\award_badge::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\set_activity_completion_override::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\mark_course_complete_by_role::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\reply_my_conversation::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_database_entry::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_glossary_entry::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\set_manual_grade_item_value::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\create_course_event::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\add_group_member::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\assign_group_to_grouping::class)]
 final class review3_teacher_writes_test extends \advanced_testcase {
     /** @var string[] Tools under test. */
     private const TOOLS = ['award_badge', 'set_activity_completion_override', 'mark_course_complete_by_role',

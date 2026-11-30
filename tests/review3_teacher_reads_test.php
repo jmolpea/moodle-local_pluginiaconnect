@@ -28,6 +28,11 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/mcp_fixture.
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schema_check.php');
 require_once($CFG->libdir . '/gradelib.php');
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_feedback_analysis::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_grade_history::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_pending_entries::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_participant_profile::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_course_groups::class)]
 /**
  * Review 3: fixes of the teacher reads (feedback anonymity, grade totals, pending records, roles, group members, chunks).
  *
@@ -41,11 +46,6 @@ require_once($CFG->libdir . '/gradelib.php');
  * @covers     \local_pluginiaconnect\local\tool\read\get_participant_profile
  * @covers     \local_pluginiaconnect\local\tool\read\list_course_groups
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_feedback_analysis::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_grade_history::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_pending_entries::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_participant_profile::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_course_groups::class)]
 final class review3_teacher_reads_test extends \advanced_testcase {
     /** @var string[] Tools of the extended connection under test. */
     private const EXTENDED = ['get_feedback_analysis', 'get_grade_history', 'list_pending_entries', 'get_participant_profile'];

@@ -29,6 +29,10 @@ global $CFG;
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/mcp_fixture.php');
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schema_check.php');
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_lesson_attempts_overview::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_scorm_attempts_report::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_workshop_overview::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_feedback_analysis::class)]
 /**
  * Activity reports of the teacher, amendment 3, C.4, fourth batch, built for the extended connection (D31).
  *
@@ -41,10 +45,6 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @covers     \local_pluginiaconnect\local\tool\read\get_workshop_overview
  * @covers     \local_pluginiaconnect\local\tool\read\get_feedback_analysis
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_lesson_attempts_overview::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_scorm_attempts_report::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_workshop_overview::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_feedback_analysis::class)]
 final class mcp_amendment3_fs_reports_test extends \advanced_testcase {
     /** @var array Tool => [minimum profile, scope, id argument] as amendment 3, C.4, says. */
     private const TOOLS = [

@@ -31,6 +31,11 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
 require_once($CFG->libdir . '/gradelib.php');
 require_once($CFG->dirroot . '/grade/grading/lib.php');
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_student_grade_report::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_grade_history::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_assignment_grading_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_choice_responses::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_h5p_attempts_report::class)]
 /**
  * Teacher reads of amendment 3, C.4, built for the extended connection (D31).
  *
@@ -44,11 +49,6 @@ require_once($CFG->dirroot . '/grade/grading/lib.php');
  * @covers     \local_pluginiaconnect\local\tool\read\get_choice_responses
  * @covers     \local_pluginiaconnect\local\tool\read\get_h5p_attempts_report
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_student_grade_report::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_grade_history::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_assignment_grading_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_choice_responses::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_h5p_attempts_report::class)]
 final class mcp_amendment3_fs_teacher_test extends \advanced_testcase {
     /** @var array Tool => [minimum profile, scope] as amendment 3, C.4, says. */
     private const TOOLS = [

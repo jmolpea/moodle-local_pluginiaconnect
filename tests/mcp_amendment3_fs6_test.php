@@ -33,6 +33,13 @@ global $CFG;
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/mcp_fixture.php');
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schema_check.php');
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\confirm_user_account::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\resend_confirmation_email::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\unlock_user_account::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\update_user_profile_fields::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\deny_data_request::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_data_export_request::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\site_user_target::class)]
 /**
  * Sixth batch of amendment 3 (encargo 1126-06), in the extended connection (D31): the writes of the administrator on
  * accounts and data requests, always with approval on the site.
@@ -49,13 +56,6 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @covers     \local_pluginiaconnect\local\tool\write\approve_data_export_request
  * @covers     \local_pluginiaconnect\local\tool\site_user_target
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\confirm_user_account::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\resend_confirmation_email::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\unlock_user_account::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\update_user_profile_fields::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\deny_data_request::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_data_export_request::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\site_user_target::class)]
 final class mcp_amendment3_fs6_test extends \advanced_testcase {
     /** @var array Tool => scope. All of them administrator writes with approval. */
     private const TOOLS = [
@@ -76,6 +76,8 @@ final class mcp_amendment3_fs6_test extends \advanced_testcase {
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest();
+        // The approval notices go out by e-mail on some databases (4.5 with MariaDB): never a real e-mail.
+        $this->redirectEmails();
         $this->admin = $this->getDataGenerator()->create_user(['firstname' => 'Ada']);
         set_config('siteadmins', get_config('core', 'siteadmins') . ',' . $this->admin->id);
         \local_pluginiaconnect_mcp_fixture::enable();
@@ -229,7 +231,7 @@ final class mcp_amendment3_fs6_test extends \advanced_testcase {
         $tothem = array_filter($sink->get_messages(), fn($message) => $message->to === $user->email);
         $this->assertCount(1, $tothem);
         $this->assertStringNotContainsString('abcdef123456', $summary);
-        $sink->close();
+        $sink->clear();
         $confirmed = fn() => (int) $DB->get_field('user', 'confirmed', ['id' => $user->id]);
         [$outcome, $summary] = $this->approve('confirm_user_account', ['user_id' => (int) $user->id], $confirmed);
         $this->assertSame('executed', $outcome);
