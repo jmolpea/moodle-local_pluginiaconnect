@@ -57,6 +57,7 @@ require_once($CFG->libdir . '/completionlib.php');
  * @covers     \local_pluginiaconnect\local\tool\read\get_site_checks
  * @covers     \local_pluginiaconnect\local\tool\write\post_forum_discussion
  * @covers     \local_pluginiaconnect\local\tool\write\reply_to_forum_post
+ * @covers     \local_pluginiaconnect\local\tool\read\get_course_activity_views
  */
 final class mcp_block_c_test extends \advanced_testcase {
     /** @var string Hidden text that must never leave the site. */
@@ -66,7 +67,7 @@ final class mcp_block_c_test extends \advanced_testcase {
     private const TOOLS = ['get_course_activity_log', 'get_activity_participation_report', 'get_activity_completion_report',
         'get_quiz_attempts_report', 'get_course_progress_summary', 'list_overdue_submissions', 'list_course_forums',
         'list_forum_discussions', 'get_forum_discussion', 'get_forum_participation_summary', 'get_site_activity_summary',
-        'list_failed_tasks', 'get_site_checks', 'post_forum_discussion', 'reply_to_forum_post'];
+        'list_failed_tasks', 'get_site_checks', 'post_forum_discussion', 'reply_to_forum_post', 'get_course_activity_views'];
 
     /** @var \stdClass Course with separate groups and completion. */
     private \stdClass $course;
@@ -271,6 +272,41 @@ final class mcp_block_c_test extends \advanced_testcase {
         $result = $this->run_tool($this->teacher, 'get_course_activity_log', ['course_id' => (int) $this->course->id]
             + $this->today());
         $this->assertSame('tool_disabled', $result->error_code());
+    }
+
+    public function test_activity_views_are_counts_without_anonymous_events(): void {
+        $args = ['course_id' => (int) $this->course->id] + $this->today();
+        $data = $this->data($this->teacher, 'get_course_activity_views', $args);
+        $byid = array_column($data['activities'], null, 'activity_id');
+        $this->assertSame(3, $byid[$this->page->cmid]['views'], 'The anonymous event is not counted');
+        $this->assertSame(2, $byid[$this->page->cmid]['distinct_users']);
+        $this->assertSame(0, $byid[$this->assign->cmid]['views']);
+        $this->assertSame(['activity_id', 'name', 'type', 'views', 'distinct_users'], array_keys($byid[$this->page->cmid]));
+        // The non-editing teacher of group one only counts group one: Ana's two views, not Bea's.
+        $group = $this->data($this->groupteacher, 'get_course_activity_views', $args);
+        $groupbyid = array_column($group['activities'], null, 'activity_id');
+        $this->assertSame(2, $groupbyid[$this->page->cmid]['views']);
+        $this->assertSame(1, $groupbyid[$this->page->cmid]['distinct_users']);
+        // The group mode of each activity counts: a course without groups but a forum with separate groups.
+        global $DB;
+        $this->log_event($this->one, 'r', $this->forum->cmid, '\\mod_forum\\event\\course_module_viewed', time() - 400);
+        $this->log_event($this->two, 'r', $this->forum->cmid, '\\mod_forum\\event\\course_module_viewed', time() - 300);
+        $DB->update_record('course', (object) ['id' => $this->course->id, 'groupmode' => NOGROUPS, 'groupmodeforce' => 0]);
+        $DB->set_field('course_modules', 'groupmode', SEPARATEGROUPS, ['id' => $this->forum->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $group = $this->data($this->groupteacher, 'get_course_activity_views', $args);
+        $groupbyid = array_column($group['activities'], null, 'activity_id');
+        $this->assertSame(1, $groupbyid[$this->forum->cmid]['views'], 'Separate groups in the forum: only Ana');
+        $this->assertSame(3, $groupbyid[$this->page->cmid]['views'], 'No groups anywhere for the page: everybody counts');
+        $this->assertSame(2, $groupbyid[$this->page->cmid]['distinct_users']);
+        $json = json_encode($data);
+        foreach (['Ana', 'Bea', 'Ciro', 'user_id'] as $person) {
+            $this->assertStringNotContainsString($person, $json, 'Nobody is named');
+        }
+        // A period over the limit and a student are refused.
+        $long = ['course_id' => (int) $this->course->id, 'from' => '2026-01-01T00:00:00Z', 'to' => '2026-03-01T00:00:00Z'];
+        $this->assertSame('limit_exceeded', $this->run_tool($this->teacher, 'get_course_activity_views', $long)->error_code());
+        $this->assertTrue($this->run_tool($this->one, 'get_course_activity_views', $args, 'student')->iserror);
     }
 
     public function test_activity_log_applies_the_period_anonymity_and_groups(): void {

@@ -49,7 +49,7 @@ final class list_forum_discussions extends base_tool {
         return new tool_definition(
             self::name(),
             'List forum discussions',
-            'Returns the discussions of one forum of a course the signed-in user teaches, most recent activity first: '
+            'Returns the discussions of one forum of a course of the signed-in user, most recent activity first: '
                 . 'subject, who started it, number of replies, last activity and whether it is pinned or locked. Use it '
                 . 'to find a discussion to read or answer. The forum applies its own rules on groups and timed '
                 . 'discussions. Returns at most 50 discussions per call; use \'cursor\' to continue.',
@@ -96,7 +96,7 @@ final class list_forum_discussions extends base_tool {
      * @return tool_requirement
      */
     public static function requirement(): tool_requirement {
-        return new tool_requirement(profile::TEACHER, 'forums.read', ['mod/forum:viewdiscussion']);
+        return new tool_requirement(profile::STUDENT, 'forums.read', ['mod/forum:viewdiscussion']);
     }
 
     /**
@@ -131,15 +131,22 @@ final class list_forum_discussions extends base_tool {
         $cm = self::visible_activity($course, (int) $cmrecord->id, 'Forum');
         $limit = self::limit($args);
         $offset = self::position($args);
-        // Pages are aligned to the page size, so the position is always a multiple of it.
-        $found = self::call_core_function('mod_forum_get_forum_discussions', [
-            'forumid' => (int) $cm->instance,
-            'sortorder' => -1,
-            'page' => intdiv($offset, $limit),
-            'perpage' => $limit,
-        ]);
-        $rows = array_slice($found['discussions'] ?? [], 0, $limit);
-        $next = count($rows) >= $limit ? self::cursor((intdiv($offset, $limit) + 1) * $limit) : null;
+        // Core pages by number. A position that is not a multiple of the page size (a cursor of a call with another
+        // 'limit') reads the two core pages around it and cuts the page out of them.
+        $page = intdiv($offset, $limit);
+        $skip = $offset % $limit;
+        $found = [];
+        foreach ($skip ? [$page, $page + 1] : [$page] as $number) {
+            $result = self::call_core_function('mod_forum_get_forum_discussions', [
+                'forumid' => (int) $cm->instance,
+                'sortorder' => -1,
+                'page' => $number,
+                'perpage' => $limit,
+            ]);
+            $found = array_merge($found, $result['discussions'] ?? []);
+        }
+        $rows = array_slice($found, $skip, $limit);
+        $next = count($rows) >= $limit ? self::cursor($offset + $limit) : null;
         $discussions = [];
         $others = 0;
         foreach ($rows as $row) {

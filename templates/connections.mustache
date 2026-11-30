@@ -22,7 +22,7 @@
     Context variables required for this template:
     * intro - Introductory text.
     * hasconnections - Whether there is any connection.
-    * connections - List: id, clientname, clienthost, hasactor, actor, profilename, levelname, created, lastused, expires, actorlabel, revokelabel.
+    * connections - List: id, clientname, clienthost, endpointname, hasactor, actor, profilename, levelname, created, lastused, expires, actorlabel, revokelabel.
     * actionurl - URL the revoke forms post to.
     * sesskey - Session key.
     * haspending - Whether any change waits for the user's approval.
@@ -40,6 +40,7 @@
                 "id": 3,
                 "clientname": "Claude",
                 "clienthost": "claude.ai",
+                "endpointname": "Standard connection: courses, activities, grades, forums, reports and Pluginia plugins",
                 "hasactor": false,
                 "actor": "",
                 "profilename": "Teacher",
@@ -90,6 +91,7 @@
             <tr>
                 <th scope="row">
                     {{clientname}}
+                    <div class="small" data-region="pc-connection-kind">{{endpointname}}</div>
                     {{#hasactor}}<div class="small text-muted">{{actorlabel}}</div>{{/hasactor}}
                     {{#clienthost}}<div class="small text-muted">{{clienthost}}</div>{{/clienthost}}
                 </th>

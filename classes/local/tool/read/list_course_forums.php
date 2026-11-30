@@ -52,9 +52,9 @@ final class list_course_forums extends base_tool {
         return new tool_definition(
             self::name(),
             'List course forums',
-            'Returns the forums of one course the signed-in user teaches that they can read: name, type, number of '
-                . 'discussions, date of the last post and whether the user may start a discussion there. Use it to find '
-                . 'the forum to read or post in; the forum identifier is the one the other forum tools take.',
+            'Returns the forums of one course of the signed-in user that they can read: name, type, number of '
+                . 'discussions they can see, date of the last post and whether the user may start a discussion there. '
+                . 'Use it to find the forum to read or post in; the forum identifier is the one the other forum tools take.',
             [
                 'course_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Identifier of the course.'],
             ],
@@ -89,7 +89,7 @@ final class list_course_forums extends base_tool {
      * @return tool_requirement
      */
     public static function requirement(): tool_requirement {
-        return new tool_requirement(profile::TEACHER, 'forums.read');
+        return new tool_requirement(profile::STUDENT, 'forums.read');
     }
 
     /**
@@ -120,9 +120,26 @@ final class list_course_forums extends base_tool {
                 continue;
             }
             $forum = $DB->get_record('forum', ['id' => $cm->instance], '*', MUST_EXIST);
+            // The counts follow forum_get_discussions_count() of core: separate groups without access to all groups
+            // count the user's groups and "all participants", and timed discussions count only while shown.
+            $where = 'forum = :forum';
+            $params = ['forum' => $forum->id];
+            if (
+                groups_get_activity_groupmode($cm, $course) == SEPARATEGROUPS
+                && !has_capability('moodle/site:accessallgroups', $context, $call->user)
+            ) {
+                $groups = array_keys(groups_get_all_groups($course->id, $call->user->id, $cm->groupingid, 'g.id'));
+                [$in, $gparams] = $DB->get_in_or_equal(array_merge([-1], array_map('intval', $groups)), SQL_PARAMS_NAMED, 'g');
+                $where .= " AND groupid {$in}";
+                $params += $gparams;
+            }
+            if (!empty($CFG->forum_enabletimedposts) && !has_capability('mod/forum:viewhiddentimedposts', $context, $call->user)) {
+                $where .= ' AND ((timestart <= :now1 AND (timeend = 0 OR timeend > :now2)) OR userid = :me)';
+                $params += ['now1' => time(), 'now2' => time(), 'me' => (int) $call->user->id];
+            }
             $stats = $DB->get_record_sql(
-                'SELECT COUNT(1) AS discussions, MAX(timemodified) AS lastpost FROM {forum_discussions} WHERE forum = :forum',
-                ['forum' => $forum->id]
+                "SELECT COUNT(1) AS discussions, MAX(timemodified) AS lastpost FROM {forum_discussions} WHERE {$where}",
+                $params
             );
             $forums[] = [
                 'forum_id' => (int) $cm->id,
@@ -131,7 +148,7 @@ final class list_course_forums extends base_tool {
                 'discussions' => (int) $stats->discussions,
                 'last_post_at' => self::iso($stats->lastpost ? (int) $stats->lastpost : null),
                 'can_start_discussion' => $forum->type !== 'single'
-                    && forum_user_can_post_discussion($forum, null, -1, $cm, $context),
+                    && self::can_start_discussion($forum, $cm, $course, $context, $call),
                 'url' => (new \moodle_url('/mod/forum/view.php', ['id' => $cm->id]))->out(false),
             ];
         }
@@ -142,6 +159,42 @@ final class list_course_forums extends base_tool {
             'course',
             (int) $course->id
         );
+    }
+
+    /**
+     * Whether the user may start a discussion in a forum, without the web session.
+     *
+     * forum_user_can_post_discussion() called without a group reads the group chosen in the session of the browser
+     * (groups_get_activity_group()), which a call of the connector does not have. The group is passed explicitly
+     * instead: without groups, or with access to all groups, the answer of the core for no group; otherwise, true
+     * when the user may start one in at least one of their groups of the activity.
+     *
+     * @param \stdClass $forum Forum record.
+     * @param \cm_info $cm Course module.
+     * @param \stdClass $course Course record.
+     * @param \context_module $context Context of the forum.
+     * @param call_context $call Call data.
+     * @return bool
+     */
+    private static function can_start_discussion(
+        \stdClass $forum,
+        \cm_info $cm,
+        \stdClass $course,
+        \context_module $context,
+        call_context $call
+    ): bool {
+        if (
+            !groups_get_activity_groupmode($cm, $course)
+            || has_capability('moodle/site:accessallgroups', $context, $call->user)
+        ) {
+            return forum_user_can_post_discussion($forum, 0, -1, $cm, $context);
+        }
+        foreach (array_keys(groups_get_all_groups($course->id, $call->user->id, $cm->groupingid, 'g.id')) as $groupid) {
+            if (forum_user_can_post_discussion($forum, (int) $groupid, -1, $cm, $context)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

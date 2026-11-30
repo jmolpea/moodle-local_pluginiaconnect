@@ -45,10 +45,25 @@ final class scope {
         'users.write' => [profile::ADMIN, true],
         'site.read' => [profile::ADMIN, false],
         'reports.read' => [profile::TEACHER, false],
-        'forums.read' => [profile::TEACHER, false],
+        'reports.write' => [profile::MANAGER, true],
+        'forums.read' => [profile::STUDENT, false],
         'forums.write' => [profile::TEACHER, true],
         'extensions.read' => [profile::TEACHER, false],
         'extensions.write' => [profile::TEACHER, true],
+        // Amendment 3, C.4 and C.5: scopes that only tools of the extended connection (D31) use.
+        'notifications.read' => [profile::STUDENT, false],
+        'privacy.read' => [profile::ADMIN, false],
+        'groups.write' => [profile::TEACHER, true],
+        'completion.write' => [profile::TEACHER, true],
+        'calendar.write' => [profile::TEACHER, true],
+        'notes.write' => [profile::TEACHER, true],
+        // Amendment 3, sixth batch (encargo 1126-06): administration of accounts (amendment 2, D22) and privacy.
+        'admin.write' => [profile::ADMIN, true],
+        'privacy.write' => [profile::ADMIN, true],
+        // Amendment 3, part E, seventh batch (encargo 1127): the user's own private conversations and manual badges.
+        'conversations.read' => [profile::TEACHER, false],
+        'conversations.write' => [profile::TEACHER, true],
+        'badges.write' => [profile::TEACHER, true],
         self::OFFLINE => [profile::STUDENT, false],
     ];
 
@@ -58,9 +73,18 @@ final class scope {
      *      is never widened by switching its tools on.
      */
     public const AREAS = [
-        'reports' => ['reports.read'],
+        'reports' => ['reports.read', 'reports.write'],
         'forums' => ['forums.read', 'forums.write'],
         'extensions' => ['extensions.read', 'extensions.write'],
+        'notifications' => ['notifications.read'],
+        'privacy' => ['privacy.read', 'privacy.write'],
+        'groups' => ['groups.write'],
+        'completion' => ['completion.write'],
+        'calendar' => ['calendar.write'],
+        'notes' => ['notes.write'],
+        'admin' => ['admin.write'],
+        'conversations' => ['conversations.read', 'conversations.write'],
+        'badges' => ['badges.write'],
     ];
 
     /** @var string[] Minimal read set advertised by the protected resource metadata and the 401 challenge. */

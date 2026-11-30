@@ -56,7 +56,8 @@ final class code_service {
             'scopes' => implode(' ', $scopes),
             'redirecturi' => $request->redirecturi,
             'codechallenge' => $request->codechallenge,
-            'resource' => urls::resource(),
+            // The resource the client asked for: each endpoint only accepts its own grants (D31).
+            'resource' => $request->resource(),
             'actor' => $request->actor,
             'actorid' => $request->actorid,
             'timeexpires' => $now + self::LIFETIME,

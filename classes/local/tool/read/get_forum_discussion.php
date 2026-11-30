@@ -100,7 +100,7 @@ final class get_forum_discussion extends base_tool {
      * @return tool_requirement
      */
     public static function requirement(): tool_requirement {
-        return new tool_requirement(profile::TEACHER, 'forums.read', ['mod/forum:viewdiscussion']);
+        return new tool_requirement(profile::STUDENT, 'forums.read', ['mod/forum:viewdiscussion']);
     }
 
     /**
@@ -146,11 +146,19 @@ final class get_forum_discussion extends base_tool {
      * @return tool_result
      */
     public function execute(array $args, call_context $call): tool_result {
-        global $DB;
+        global $CFG, $DB;
         $discussionid = (int) $args['discussion_id'];
         $cmrecord = self::forum_cm($discussionid);
         $course = self::course((int) $cmrecord->course);
         $cm = self::visible_activity($course, (int) $cmrecord->id, 'Discussion');
+        // Since amendment 3 students read forums too: the discussion itself must be one the user may see (groups,
+        // timed discussions), on top of the per-post rules (private replies, Q and A) that core applies below.
+        require_once($CFG->dirroot . '/mod/forum/lib.php');
+        $forum = $DB->get_record('forum', ['id' => $cm->instance], '*', MUST_EXIST);
+        $discussion = $DB->get_record('forum_discussions', ['id' => $discussionid], '*', MUST_EXIST);
+        if (!forum_user_can_see_discussion($forum, $discussion, \context_module::instance($cm->id), $call->user)) {
+            throw self::activity_not_found('Discussion', $discussionid);
+        }
         try {
             $found = self::call_core_function('mod_forum_get_discussion_posts', [
                 'discussionid' => $discussionid,
@@ -161,7 +169,10 @@ final class get_forum_discussion extends base_tool {
             // A discussion the user may not read (another group, not yet started) is reported as missing.
             throw self::activity_not_found('Discussion', $discussionid);
         }
-        $rows = array_values(array_filter($found['posts'] ?? [], static fn($post) => empty($post['isdeleted'])));
+        // Core already leaves out the posts the user may not see (exported_posts builder, can_view_post); a post it
+        // still marks as not viewable (a shell with the 'hidden' text) never gives its stored text either.
+        $rows = array_values(array_filter($found['posts'] ?? [], static fn($post) => empty($post['isdeleted'])
+            && !empty($post['capabilities']['view'])));
         [$page, $next] = self::page($rows, $args);
         $ids = array_filter(array_map(static fn($post) => (int) ($post['id'] ?? 0), $page));
         $stored = $ids ? $DB->get_records_list('forum_posts', 'id', $ids, '', 'id, message, messageformat, attachment') : [];

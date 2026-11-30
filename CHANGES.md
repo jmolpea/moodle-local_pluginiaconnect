@@ -1,5 +1,77 @@
 # Changes
 
+## 0.4.0-dev (unreleased)
+
+Alpha. Not for production sites. Amendment 3 of the specification: the extended connection and the
+new actions of the standard one.
+
+### Amendment 3, phase 1
+
+- Twenty-two new actions, all switched off until the administrator enables them. Site reports, for managers
+  and administrators: list custom reports, read the rows of one (saved conditions only, every row counted
+  against the exposure budget), describe the report sources, create a custom report (name, source and
+  columns only; no audience, schedule, conditions or filters; never changes an existing report), browse
+  users, task runs and cohorts, and the state of automated backups. Course reports for teachers: views per
+  activity, insights, AI usage (Moodle 5.x only; not offered on 4.5), groups, assignment status, gradebook
+  and completion criteria. Student reads of their own data: calendar, assignment status, quiz attempts
+  (marks only when the review options show them), activity content (pages, books, links by host only, file
+  names), course contacts, glossary search, lesson, H5P and SCORM results, badges and learning plans.
+- Students may now read forums (list forums, list and read discussions) with every rule of the forum: groups,
+  timed discussions, private replies and Q and A forums. Posting stays with teachers.
+- New scope `reports.write` (managers), granted with the "Course reports" area.
+- An action can declare that it needs a part of Moodle that not every version has; where it is missing the
+  action is neither listed nor run.
+- No connection sees more than 71 actions (base catalogue plus extension actions), checked by a test.
+
+### Amendment 3, extended connection, fourth batch
+
+- Thirty-three new actions on the extended connection only (`mcp_extended.php`), all switched off until the
+  administrator enables them; the standard connection keeps exactly its 71 actions. Teacher reports: lesson,
+  SCORM and workshop overviews, aggregated feedback results (never who answered nor free texts), entries
+  waiting for approval, course badges, a student's competencies, a participant's course profile (never the ID
+  number) and course notes (personal notes only to their author). Manager reads: courses of a category, course
+  requests, course custom fields, enrolment methods (never the key), role assignments, cohorts and their
+  members, a user overview (never the ID number, IP address or authentication method), site badges and
+  competency frameworks. Administrator reads: configuration change log (never the values), available updates
+  (never runs a check), cron state, a fixed configuration summary, unconfirmed accounts, accounts that never
+  logged in, site administrators, the security state of an account (never a secret) and event monitoring rules
+  and prediction models (read only).
+- Four new changes, always with approval on the site: approve a glossary entry or a database record (or
+  withdraw the approval, which hides it; nothing is deleted), create an empty cohort, and add one user to a
+  cohort, whose approval page lists every course the cohort enrols in and which is refused when any of them
+  gives a role other than teacher or student or a plugin manages the cohort.
+- Tests: the standard connection is pinned to its exact 71 actions, and the 71 ceiling of each connection is
+  counted from the registry, extension actions included.
+
+### Amendment 3, extended connection, fifth batch
+
+- Fifteen more actions on the extended connection only, all switched off. Reads: the user's own notifications
+  (subject, short extract, read or not; never private messages), data requests for the privacy officer, how
+  many users accepted each policy (totals only) and the accessibility toolkit results already computed (never
+  starts an analysis). A status action of its own for the changes requested through the extended connection.
+- Ten new changes, always with approval on the site, one student of the course per call, never the user
+  themselves nor an administrator: create a group or a grouping, add a student to a group, add a group to a
+  grouping, override the completion of an activity, mark the course completion criterion of the teacher's
+  role, add a course or group calendar event, write a course or personal note about a student, set a grade in
+  a manual gradebook item, and change the dates of a manual or self enrolment (managers).
+- Six new scopes used only by the extended connection, each with its own box on the consent page:
+  notifications, privacy, groups, completion, calendar and notes. The standard connection advertises none.
+
+### Amendment 3, review fixes
+
+- Reports never return e-mail addresses unless "Show e-mail addresses" allows it, custom profile fields outside
+  "Profile fields", ID numbers, phone numbers or addresses: such columns are withheld from rows and refused when
+  a report is created. With "Include hidden courses" off (the default), reports on sources with courses are refused.
+- The consent page only pre-ticks areas granted on the same connection (and, through the gateway, to the same
+  assistant).
+- Notifications, course requests, enrolment method names, feedback analysis (at least 2 responses per group in an
+  anonymous feedback), grade history (no totals without "view hidden grades"), pending entries (only databases that
+  require approval) and several other reads follow the connector scope and core rules more closely.
+- Changes that would change nothing are refused instead of creating an approval request. Badges need "earn badge"
+  and an active enrolment; cohort members, enrolment methods and dates are refused when meta courses or category
+  enrolments would extend the change beyond its summary; replies only in one-to-one conversations.
+- The daily limit of 200 message recipients now also applies per user across connections.
+
 ## 0.3.0-dev (unreleased, first part)
 
 Alpha. Not for production sites. Amendment 2 of the specification, block C and the extension point.

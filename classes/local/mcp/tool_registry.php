@@ -17,7 +17,9 @@
 namespace local_pluginiaconnect\local\mcp;
 
 use local_pluginiaconnect\extension\loader;
+use local_pluginiaconnect\local\oauth\grant_context;
 use local_pluginiaconnect\local\tool\read;
+use local_pluginiaconnect\local\urls;
 use local_pluginiaconnect\local\tool\write;
 
 /**
@@ -73,6 +75,75 @@ final class tool_registry {
         'get_site_activity_summary' => read\get_site_activity_summary::class,
         'list_failed_tasks' => read\list_failed_tasks::class,
         'get_site_checks' => read\get_site_checks::class,
+        // Amendment 3, C.1: reports of the platform. Off by default (D23).
+        'list_custom_reports' => read\list_custom_reports::class,
+        'get_custom_report_rows' => read\get_custom_report_rows::class,
+        'describe_report_sources' => read\describe_report_sources::class,
+        'get_system_report_rows' => read\get_system_report_rows::class,
+        'get_course_activity_views' => read\get_course_activity_views::class,
+        'get_backup_status' => read\get_backup_status::class,
+        'list_course_insights' => read\list_course_insights::class,
+        'get_ai_usage_report' => read\get_ai_usage_report::class,
+        // Amendment 3, C.3: teacher reads with existing scopes. Off by default (D23).
+        'list_course_groups' => read\list_course_groups::class,
+        'list_assignment_status' => read\list_assignment_status::class,
+        'get_gradebook_matrix' => read\get_gradebook_matrix::class,
+        'get_course_completion_criteria' => read\get_course_completion_criteria::class,
+        // Amendment 3, C.2: student reads, only the user's own data or what the course shows them. Off by default (D23).
+        'list_my_calendar_events' => read\list_my_calendar_events::class,
+        'get_my_assignment_status' => read\get_my_assignment_status::class,
+        'list_my_quiz_attempts' => read\list_my_quiz_attempts::class,
+        'get_activity_content' => read\get_activity_content::class,
+        'list_course_contacts' => read\list_course_contacts::class,
+        'search_glossary' => read\search_glossary::class,
+        'get_my_activity_results' => read\get_my_activity_results::class,
+        'list_my_badges' => read\list_my_badges::class,
+        'list_my_learning_plans' => read\list_my_learning_plans::class,
+        // Amendment 3, C.4: teacher reads of the extended connection (D31). Off by default (D23).
+        'get_student_grade_report' => read\get_student_grade_report::class,
+        'get_grade_history' => read\get_grade_history::class,
+        'get_assignment_grading_form' => read\get_assignment_grading_form::class,
+        'get_choice_responses' => read\get_choice_responses::class,
+        'get_h5p_attempts_report' => read\get_h5p_attempts_report::class,
+        // Amendment 3, C.4, fourth batch (encargo 1126-04): activity reports of the teacher. Extended, off (D23).
+        'get_lesson_attempts_overview' => read\get_lesson_attempts_overview::class,
+        'get_scorm_attempts_report' => read\get_scorm_attempts_report::class,
+        'get_workshop_overview' => read\get_workshop_overview::class,
+        'get_feedback_analysis' => read\get_feedback_analysis::class,
+        'list_pending_entries' => read\list_pending_entries::class,
+        'list_course_badges' => read\list_course_badges::class,
+        'get_student_competencies' => read\get_student_competencies::class,
+        'get_participant_profile' => read\get_participant_profile::class,
+        'list_course_notes' => read\list_course_notes::class,
+        // Amendment 3, C.4, fourth batch: reads of the manager. Extended, off (D23).
+        'list_category_courses' => read\list_category_courses::class,
+        'list_course_requests' => read\list_course_requests::class,
+        'get_course_custom_fields' => read\get_course_custom_fields::class,
+        'list_course_enrolment_methods' => read\list_course_enrolment_methods::class,
+        'list_course_role_assignments' => read\list_course_role_assignments::class,
+        'list_cohorts' => read\list_cohorts::class,
+        'list_cohort_members' => read\list_cohort_members::class,
+        'get_user_overview' => read\get_user_overview::class,
+        'list_site_badges' => read\list_site_badges::class,
+        'list_competency_frameworks' => read\list_competency_frameworks::class,
+        // Amendment 3, C.4, fourth batch: reads of the administrator. Extended, off (D23).
+        'get_config_change_log' => read\get_config_change_log::class,
+        'get_available_updates' => read\get_available_updates::class,
+        'get_cron_status' => read\get_cron_status::class,
+        'get_site_configuration_summary' => read\get_site_configuration_summary::class,
+        'list_unconfirmed_users' => read\list_unconfirmed_users::class,
+        'list_never_logged_in_users' => read\list_never_logged_in_users::class,
+        'list_site_admins' => read\list_site_admins::class,
+        'get_user_security_state' => read\get_user_security_state::class,
+        'list_monitor_rules' => read\list_monitor_rules::class,
+        'list_prediction_models' => read\list_prediction_models::class,
+        // Amendment 3, C.4, fifth batch (encargo 1126-05): the last reads, and the status of the approvals of the
+        // extended connection. Extended, off (D23).
+        'list_my_notifications' => read\list_my_notifications::class,
+        'list_data_requests' => read\list_data_requests::class,
+        'get_policy_acceptance_summary' => read\get_policy_acceptance_summary::class,
+        'get_accessibility_summary' => read\get_accessibility_summary::class,
+        'get_extended_action_status' => read\get_extended_action_status::class,
         'save_assignment_grade' => write\save_assignment_grade::class,
         'post_course_announcement' => write\post_course_announcement::class,
         'send_message_to_participants' => write\send_message_to_participants::class,
@@ -84,7 +155,51 @@ final class tool_registry {
         'set_user_suspension' => write\set_user_suspension::class,
         'post_forum_discussion' => write\post_forum_discussion::class,
         'reply_to_forum_post' => write\reply_to_forum_post::class,
+        // Amendment 3, C.1.4: the only write of the reports, scope reports.write. Off by default (D23).
+        'create_custom_report' => write\create_custom_report::class,
+        // Amendment 3, C.5, fourth batch: writes of the extended connection, always with approval on the site. Off (D23).
+        'approve_glossary_entry' => write\approve_glossary_entry::class,
+        'approve_database_entry' => write\approve_database_entry::class,
+        'create_cohort' => write\create_cohort::class,
+        'add_cohort_member' => write\add_cohort_member::class,
+        // Amendment 3, C.5, fifth batch (encargo 1126-05): writes of the teacher and enrolment dates. Approval, off.
+        'create_group' => write\create_group::class,
+        'add_group_member' => write\add_group_member::class,
+        'create_grouping' => write\create_grouping::class,
+        'assign_group_to_grouping' => write\assign_group_to_grouping::class,
+        'set_activity_completion_override' => write\set_activity_completion_override::class,
+        'mark_course_complete_by_role' => write\mark_course_complete_by_role::class,
+        'create_course_event' => write\create_course_event::class,
+        'add_student_note' => write\add_student_note::class,
+        'set_manual_grade_item_value' => write\set_manual_grade_item_value::class,
+        'set_enrolment_dates' => write\set_enrolment_dates::class,
+        // Amendment 3, C.5 and part E, sixth batch (encargo 1126-06): writes of the administrator. Approval, off (D23).
+        'confirm_user_account' => write\confirm_user_account::class,
+        'resend_confirmation_email' => write\resend_confirmation_email::class,
+        'unlock_user_account' => write\unlock_user_account::class,
+        'update_user_profile_fields' => write\update_user_profile_fields::class,
+        'deny_data_request' => write\deny_data_request::class,
+        'approve_data_export_request' => write\approve_data_export_request::class,
+        // Amendment 3, C.5 and part E, seventh batch (encargo 1127): the last writes of the manager and the
+        // administrator, the user's own conversations, badges and messages to a cohort. Approval, off (D23).
+        // assign_course_role (C.5) is not built: D29 c forbids any tool that assigns roles (static test).
+        'move_course_to_category' => write\move_course_to_category::class,
+        'set_enrolment_method_status' => write\set_enrolment_method_status::class,
+        'approve_course_request' => write\approve_course_request::class,
+        'post_site_announcement' => write\post_site_announcement::class,
+        'list_my_conversations' => read\list_my_conversations::class,
+        'read_my_conversation' => read\read_my_conversation::class,
+        'reply_my_conversation' => write\reply_my_conversation::class,
+        'award_badge' => write\award_badge::class,
+        'send_message_to_cohort' => write\send_message_to_cohort::class,
     ];
+
+    /**
+     * @var int Most tools one connection may see without paging of tools/list (D21): base catalogue plus extension
+     *      tools, all switched on, for an administrator. Applied to each endpoint on its own (D31). The catalogue
+     *      tests fail above it.
+     */
+    public const MAX_PER_CONNECTION = 71;
 
     /** @var array Extra tools registered by unit tests. Always empty outside PHPUnit. */
     private static array $testtools = [];
@@ -97,7 +212,7 @@ final class tool_registry {
      */
     public static function set_test_tools(array $tools): void {
         if (!defined('PHPUNIT_TEST') || !PHPUNIT_TEST) {
-            throw new coding_exception('Test tools can only be registered by unit tests.');
+            throw new \coding_exception('Test tools can only be registered by unit tests.');
         }
         self::$testtools = $tools;
     }
@@ -109,7 +224,74 @@ final class tool_registry {
      * @return string|null
      */
     public static function get(string $name): ?string {
-        return self::TOOLS[$name] ?? (loader::tools()[$name] ?? (self::$testtools[$name] ?? null));
+        $class = self::TOOLS[$name] ?? (loader::tools()[$name] ?? (self::$testtools[$name] ?? null));
+        return $class !== null && self::available($class) ? $class : null;
+    }
+
+    /**
+     * Whether a tool can work on this site (amendment 2, D27): a fifth layer of the decision that only removes.
+     *
+     * A tool that needs a part of Moodle that not every supported version has declares a static available()
+     * method. Where it answers false the tool is neither listed nor run, but it stays in catalog/tools.json, which
+     * is the same for every version of Moodle.
+     *
+     * @param string $class Tool class.
+     * @return bool
+     */
+    public static function available(string $class): bool {
+        return !method_exists($class, 'available') || $class::available();
+    }
+
+    /**
+     * Endpoint a tool belongs to (amendment 3, D31). A tool of the extended connection declares a static endpoint()
+     * method that returns urls::ENDPOINT_EXTENDED; every other tool, and every tool of a Pluginia plugin extension,
+     * belongs to the standard connection.
+     *
+     * @param string $class Tool class.
+     * @return string urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     */
+    public static function endpoint_of(string $class): string {
+        if (!method_exists($class, 'endpoint') || in_array($class, loader::tools(), true)) {
+            return urls::ENDPOINT_BASE;
+        }
+        return $class::endpoint() === urls::ENDPOINT_EXTENDED ? urls::ENDPOINT_EXTENDED : urls::ENDPOINT_BASE;
+    }
+
+    /**
+     * Endpoint a grant was issued for, from its resource. A grant for no endpoint of this site counts as the
+     * standard one here; the decision refuses it anyway.
+     *
+     * @param grant_context $grant Grant.
+     * @return string urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     */
+    public static function endpoint_of_grant(grant_context $grant): string {
+        return urls::endpoint_of((string) $grant->resource) ?? urls::ENDPOINT_BASE;
+    }
+
+    /**
+     * Class of a tool as seen by one grant: null, exactly as for a name that does not exist, when the tool belongs
+     * to the other endpoint.
+     *
+     * @param string $name Tool name.
+     * @param grant_context $grant Grant behind the token.
+     * @return string|null
+     */
+    public static function get_for_grant(string $name, grant_context $grant): ?string {
+        $class = self::get($name);
+        if ($class === null || self::endpoint_of($class) !== self::endpoint_of_grant($grant)) {
+            return null;
+        }
+        return $class;
+    }
+
+    /**
+     * The catalogue of one endpoint.
+     *
+     * @param string $endpoint urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     * @return string[] Tool name => class.
+     */
+    public static function all_for_endpoint(string $endpoint): array {
+        return array_filter(self::all(), fn(string $class): bool => self::endpoint_of($class) === $endpoint);
     }
 
     /**
@@ -118,7 +300,7 @@ final class tool_registry {
      * @return string[] Tool name => class.
      */
     public static function all(): array {
-        return self::TOOLS + loader::tools() + self::$testtools;
+        return array_filter(self::TOOLS + loader::tools() + self::$testtools, [self::class, 'available']);
     }
 
     /**
@@ -171,14 +353,17 @@ final class tool_registry {
      */
     public static function catalog_entry(string $class): array {
         $requirement = $class::requirement();
-        return self::describe($class) + [
-            'x-pluginia' => [
-                'profile' => $requirement->profile,
-                'scope' => $requirement->scope,
-                'write' => $requirement->write,
-                'approval' => $requirement->approval,
-            ],
+        $internal = [
+            'profile' => $requirement->profile,
+            'scope' => $requirement->scope,
+            'write' => $requirement->write,
+            'approval' => $requirement->approval,
         ];
+        // Only tools of the extended connection carry the field, so the standard catalogue stays byte for byte.
+        if (self::endpoint_of($class) === urls::ENDPOINT_EXTENDED) {
+            $internal['endpoint'] = urls::ENDPOINT_EXTENDED;
+        }
+        return self::describe($class) + ['x-pluginia' => $internal];
     }
 
     /**

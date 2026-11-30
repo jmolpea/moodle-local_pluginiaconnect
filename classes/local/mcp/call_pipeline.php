@@ -114,7 +114,7 @@ final class call_pipeline {
         $savedpage = $PAGE;
         $savedcourse = $COURSE;
         try {
-            $class = tool_registry::get($toolname);
+            $class = tool_registry::get_for_grant($toolname, $grant);
             if ($class === null || !$class::requirement()->write) {
                 throw new tool_exception('tool_disabled', 'This action does not exist.');
             }
@@ -171,7 +171,8 @@ final class call_pipeline {
         global $DB, $PAGE, $COURSE;
 
         $start = microtime(true);
-        $class = tool_registry::get($toolname);
+        // A tool of the other endpoint (D31) is unknown here, exactly like a name that does not exist.
+        $class = tool_registry::get_for_grant($toolname, $grant);
         $iswrite = $class !== null && $class::requirement()->write;
         // The audit trail gets a keyed fingerprint; changes are matched by the plain hash of their arguments.
         $argshash = logger::audit_hash($args);

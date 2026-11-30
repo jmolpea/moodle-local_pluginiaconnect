@@ -26,6 +26,7 @@
     * isloopback - Whether the user is sent back to this computer.
     * isgateway - Whether the request comes through the Pluginia Connect gateway.
     * signedin - Sentence naming the site and the signed-in user.
+    * connectionkind - Which connection the user gives access to: the standard one or the extended one.
     * requester - Who asks for access when the request comes through the gateway.
     * actionurl - URL the form posts to.
     * sesskey - Session key.
@@ -47,6 +48,7 @@
         "isloopback": false,
         "isgateway": false,
         "signedin": "You are signed in to Campus Demo as Ana Pérez.",
+        "connectionkind": "Standard connection: courses, activities, grades, forums, reports and Pluginia plugins",
         "requester": "",
         "actionurl": "https://example.com/local/pluginiaconnect/oauth/authorize.php?client_id=x",
         "sesskey": "abc123",
@@ -92,6 +94,7 @@
     {{/error}}
 
     <p>{{signedin}}</p>
+    <p class="font-weight-bold fw-bold" data-region="pc-connection-kind">{{connectionkind}}</p>
 
     <dl class="row">
         <dt class="col-sm-4">{{#str}}consent_requester, local_pluginiaconnect{{/str}}</dt>
