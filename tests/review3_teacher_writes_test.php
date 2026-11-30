@@ -37,6 +37,17 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\write\award_badge
+ * @covers     \local_pluginiaconnect\local\tool\write\set_activity_completion_override
+ * @covers     \local_pluginiaconnect\local\tool\write\mark_course_complete_by_role
+ * @covers     \local_pluginiaconnect\local\tool\write\reply_my_conversation
+ * @covers     \local_pluginiaconnect\local\tool\write\approve_database_entry
+ * @covers     \local_pluginiaconnect\local\tool\write\approve_glossary_entry
+ * @covers     \local_pluginiaconnect\local\tool\write\set_manual_grade_item_value
+ * @covers     \local_pluginiaconnect\local\tool\write\create_course_event
+ * @covers     \local_pluginiaconnect\local\tool\write\add_group_member
+ * @covers     \local_pluginiaconnect\local\tool\write\assign_group_to_grouping
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\award_badge::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\set_activity_completion_override::class)]

@@ -40,6 +40,14 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\write\confirm_user_account
+ * @covers     \local_pluginiaconnect\local\tool\write\resend_confirmation_email
+ * @covers     \local_pluginiaconnect\local\tool\write\unlock_user_account
+ * @covers     \local_pluginiaconnect\local\tool\write\update_user_profile_fields
+ * @covers     \local_pluginiaconnect\local\tool\write\deny_data_request
+ * @covers     \local_pluginiaconnect\local\tool\write\approve_data_export_request
+ * @covers     \local_pluginiaconnect\local\tool\site_user_target
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\confirm_user_account::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\resend_confirmation_email::class)]
@@ -216,7 +224,10 @@ final class mcp_amendment3_fs6_test extends \advanced_testcase {
             fn() => 0
         );
         $this->assertSame('executed', $outcome);
-        $this->assertSame(1, $sink->count());
+        // Only the confirmation e-mail goes to the account. The approval notice to the administrator may reach the sink
+        // too, depending on the database (it does on MariaDB).
+        $tothem = array_filter($sink->get_messages(), fn($message) => $message->to === $user->email);
+        $this->assertCount(1, $tothem);
         $this->assertStringNotContainsString('abcdef123456', $summary);
         $sink->close();
         $confirmed = fn() => (int) $DB->get_field('user', 'confirmed', ['id' => $user->id]);

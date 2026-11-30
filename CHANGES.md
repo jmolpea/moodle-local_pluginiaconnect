@@ -57,6 +57,17 @@ new actions of the standard one.
 - Six new scopes used only by the extended connection, each with its own box on the consent page:
   notifications, privacy, groups, completion, calendar and notes. The standard connection advertises none.
 
+### Amendment 3, extended connection, sixth and seventh batches
+
+- Twenty more actions on the extended connection only, all switched off until the administrator enables them,
+  every change with approval on the site: the user's own private conversations (list and read; replies only in
+  one-to-one conversations), account administration (confirm an account, resend the confirmation e-mail,
+  unlock an account, update profile fields that are not locked), privacy requests (deny a request, approve a
+  data export), move a course to another category, enable or disable an enrolment method, approve a course
+  request, a site announcement, award a badge and a message to a cohort (at most 50 members).
+- New areas on the consent page of the extended connection: "Administration of accounts", "My private
+  conversations" and "Badges". The extended connection has 68 actions, 27 of them changes.
+
 ### Amendment 3, review fixes
 
 - Reports never return e-mail addresses unless "Show e-mail addresses" allows it, custom profile fields outside

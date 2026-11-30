@@ -38,6 +38,22 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\read\list_my_notifications
+ * @covers     \local_pluginiaconnect\local\tool\read\list_data_requests
+ * @covers     \local_pluginiaconnect\local\tool\read\get_policy_acceptance_summary
+ * @covers     \local_pluginiaconnect\local\tool\read\get_accessibility_summary
+ * @covers     \local_pluginiaconnect\local\tool\read\get_extended_action_status
+ * @covers     \local_pluginiaconnect\local\tool\write\create_group
+ * @covers     \local_pluginiaconnect\local\tool\write\add_group_member
+ * @covers     \local_pluginiaconnect\local\tool\write\create_grouping
+ * @covers     \local_pluginiaconnect\local\tool\write\assign_group_to_grouping
+ * @covers     \local_pluginiaconnect\local\tool\write\set_activity_completion_override
+ * @covers     \local_pluginiaconnect\local\tool\write\mark_course_complete_by_role
+ * @covers     \local_pluginiaconnect\local\tool\write\create_course_event
+ * @covers     \local_pluginiaconnect\local\tool\write\add_student_note
+ * @covers     \local_pluginiaconnect\local\tool\write\set_manual_grade_item_value
+ * @covers     \local_pluginiaconnect\local\tool\write\set_enrolment_dates
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_my_notifications::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_data_requests::class)]

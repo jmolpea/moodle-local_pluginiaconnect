@@ -35,6 +35,17 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\read\get_config_change_log
+ * @covers     \local_pluginiaconnect\local\tool\read\get_available_updates
+ * @covers     \local_pluginiaconnect\local\tool\read\get_cron_status
+ * @covers     \local_pluginiaconnect\local\tool\read\get_site_configuration_summary
+ * @covers     \local_pluginiaconnect\local\tool\read\list_unconfirmed_users
+ * @covers     \local_pluginiaconnect\local\tool\read\list_never_logged_in_users
+ * @covers     \local_pluginiaconnect\local\tool\read\list_site_admins
+ * @covers     \local_pluginiaconnect\local\tool\read\get_user_security_state
+ * @covers     \local_pluginiaconnect\local\tool\read\list_monitor_rules
+ * @covers     \local_pluginiaconnect\local\tool\read\list_prediction_models
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_config_change_log::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_available_updates::class)]

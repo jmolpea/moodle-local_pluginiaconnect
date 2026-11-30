@@ -37,6 +37,12 @@ require_once($CFG->dirroot . '/grade/grading/lib.php');
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\read\get_student_grade_report
+ * @covers     \local_pluginiaconnect\local\tool\read\get_grade_history
+ * @covers     \local_pluginiaconnect\local\tool\read\get_assignment_grading_form
+ * @covers     \local_pluginiaconnect\local\tool\read\get_choice_responses
+ * @covers     \local_pluginiaconnect\local\tool\read\get_h5p_attempts_report
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_student_grade_report::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_grade_history::class)]

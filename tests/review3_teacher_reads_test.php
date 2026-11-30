@@ -34,6 +34,12 @@ require_once($CFG->libdir . '/gradelib.php');
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\read\get_feedback_analysis
+ * @covers     \local_pluginiaconnect\local\tool\read\get_grade_history
+ * @covers     \local_pluginiaconnect\local\tool\read\list_pending_entries
+ * @covers     \local_pluginiaconnect\local\tool\read\get_participant_profile
+ * @covers     \local_pluginiaconnect\local\tool\read\list_course_groups
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_feedback_analysis::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_grade_history::class)]

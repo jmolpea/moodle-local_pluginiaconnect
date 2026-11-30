@@ -35,6 +35,11 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\read\get_lesson_attempts_overview
+ * @covers     \local_pluginiaconnect\local\tool\read\get_scorm_attempts_report
+ * @covers     \local_pluginiaconnect\local\tool\read\get_workshop_overview
+ * @covers     \local_pluginiaconnect\local\tool\read\get_feedback_analysis
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_lesson_attempts_overview::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\get_scorm_attempts_report::class)]

@@ -40,6 +40,17 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\write\move_course_to_category
+ * @covers     \local_pluginiaconnect\local\tool\write\set_enrolment_method_status
+ * @covers     \local_pluginiaconnect\local\tool\write\approve_course_request
+ * @covers     \local_pluginiaconnect\local\tool\write\post_site_announcement
+ * @covers     \local_pluginiaconnect\local\tool\read\list_my_conversations
+ * @covers     \local_pluginiaconnect\local\tool\read\read_my_conversation
+ * @covers     \local_pluginiaconnect\local\tool\write\reply_my_conversation
+ * @covers     \local_pluginiaconnect\local\tool\write\award_badge
+ * @covers     \local_pluginiaconnect\local\tool\write\send_message_to_cohort
+ * @covers     \local_pluginiaconnect\local\tool\conversation_helper
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\move_course_to_category::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\set_enrolment_method_status::class)]

@@ -38,6 +38,11 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\write\approve_glossary_entry
+ * @covers     \local_pluginiaconnect\local\tool\write\approve_database_entry
+ * @covers     \local_pluginiaconnect\local\tool\write\create_cohort
+ * @covers     \local_pluginiaconnect\local\tool\write\add_cohort_member
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_glossary_entry::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\write\approve_database_entry::class)]

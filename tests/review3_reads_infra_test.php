@@ -41,6 +41,16 @@ require_once($CFG->dirroot . '/cohort/lib.php');
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\read\list_my_notifications
+ * @covers     \local_pluginiaconnect\local\tool\read\list_course_requests
+ * @covers     \local_pluginiaconnect\local\tool\read\list_course_enrolment_methods
+ * @covers     \local_pluginiaconnect\local\tool\read\get_my_activity_results
+ * @covers     \local_pluginiaconnect\local\tool\read\list_course_role_assignments
+ * @covers     \local_pluginiaconnect\local\tool\read\list_course_forums
+ * @covers     \local_pluginiaconnect\output\consent_page
+ * @covers     \local_pluginiaconnect\local\tool\write_tool
+ * @covers     \local_pluginiaconnect\local\connections
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_my_notifications::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_course_requests::class)]

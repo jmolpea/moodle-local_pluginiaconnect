@@ -35,6 +35,12 @@ require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schem
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ *
+ * @covers     \local_pluginiaconnect\local\tool\read\list_pending_entries
+ * @covers     \local_pluginiaconnect\local\tool\read\list_course_badges
+ * @covers     \local_pluginiaconnect\local\tool\read\get_student_competencies
+ * @covers     \local_pluginiaconnect\local\tool\read\get_participant_profile
+ * @covers     \local_pluginiaconnect\local\tool\read\list_course_notes
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_pending_entries::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_pluginiaconnect\local\tool\read\list_course_badges::class)]
