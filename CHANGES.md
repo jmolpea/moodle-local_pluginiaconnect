@@ -1,5 +1,20 @@
 # Changes
 
+## 0.4.1-dev (unreleased)
+
+Alpha. Not for production sites.
+
+- A third connection, the complete connection (`mcp_full.php`), serves the actions of the standard and the
+  extended connections together, for assistants that connect a single server per application (ChatGPT). It is
+  an OAuth resource of its own, with its own metadata (`oauth.php/resource-metadata-full`): a connection made for
+  one of the three addresses is refused by the other two, and its codes and refresh tokens cannot be redeemed for
+  them. Every action keeps its own rules (profile, scopes, the switches of the site, two-step confirmation or
+  approval on the site). It is the documented exception to the ceiling of 71 actions per connection; the standard
+  and the extended connections keep it. No action, setting or table changes.
+- On the complete connection, "Get pending action status" reports the actions of the standard connection and
+  "Get extended action status" those of the extended one.
+- The consent page and "My AI connections" name the complete connection.
+
 ## 0.4.0-dev (unreleased)
 
 Alpha. Not for production sites. Amendment 3 of the specification: the extended connection and the

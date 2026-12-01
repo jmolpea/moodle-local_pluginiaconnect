@@ -130,8 +130,9 @@ final class get_extended_action_status extends base_tool {
         global $DB;
         $actionid = (int) $args['action_id'];
         $missing = new tool_exception('not_found', "Pending action {$actionid} was not found.");
-        // Only from a grant of the extended connection: the registry already refuses the tool on the standard one.
-        if (tool_registry::endpoint_of_grant($call->grant) !== urls::ENDPOINT_EXTENDED) {
+        // Only from a grant of the extended or the complete connection: the registry already refuses the tool on the
+        // standard one.
+        if (!in_array(tool_registry::endpoint_of_grant($call->grant), [urls::ENDPOINT_EXTENDED, urls::ENDPOINT_FULL], true)) {
             throw $missing;
         }
         // An action of another user, of another connection or of a tool of the standard connection does not exist.

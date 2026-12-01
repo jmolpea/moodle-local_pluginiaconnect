@@ -55,6 +55,16 @@ final class urls {
     public const ENDPOINT_EXTENDED = 'extended';
 
     /**
+     * @var string The complete connection: a third MCP endpoint that serves the tools of the standard and the extended
+     *      connections together, for assistants that connect one MCP server per application. It is the documented
+     *      exception to the ceiling of 71 tools per connection (D21).
+     */
+    public const ENDPOINT_FULL = 'full';
+
+    /** @var string[] Every endpoint, in a fixed order. */
+    public const ENDPOINTS = [self::ENDPOINT_BASE, self::ENDPOINT_EXTENDED, self::ENDPOINT_FULL];
+
+    /**
      * Base URL of the plugin, without trailing slash.
      *
      * @return string
@@ -110,13 +120,36 @@ final class urls {
     }
 
     /**
+     * Canonical URL of the complete MCP endpoint (standard and extended tools together). It is an OAuth resource of
+     * its own.
+     *
+     * @return string
+     */
+    public static function resource_full(): string {
+        return self::base() . '/mcp_full.php';
+    }
+
+    /**
+     * URL of the protected resource metadata document of the complete endpoint.
+     *
+     * @return string
+     */
+    public static function resource_metadata_full(): string {
+        return self::issuer() . '/resource-metadata-full';
+    }
+
+    /**
      * The OAuth resource of an endpoint.
      *
      * @param string $endpoint One of the ENDPOINT_* constants.
      * @return string
      */
     public static function resource_for(string $endpoint): string {
-        return $endpoint === self::ENDPOINT_EXTENDED ? self::resource_extended() : self::resource();
+        return match ($endpoint) {
+            self::ENDPOINT_EXTENDED => self::resource_extended(),
+            self::ENDPOINT_FULL => self::resource_full(),
+            default => self::resource(),
+        };
     }
 
     /**
@@ -126,7 +159,11 @@ final class urls {
      * @return string
      */
     public static function resource_metadata_for(string $endpoint): string {
-        return $endpoint === self::ENDPOINT_EXTENDED ? self::resource_metadata_extended() : self::resource_metadata();
+        return match ($endpoint) {
+            self::ENDPOINT_EXTENDED => self::resource_metadata_extended(),
+            self::ENDPOINT_FULL => self::resource_metadata_full(),
+            default => self::resource_metadata(),
+        };
     }
 
     /**
@@ -140,7 +177,7 @@ final class urls {
         if ($canonical === '') {
             return null;
         }
-        foreach ([self::ENDPOINT_BASE, self::ENDPOINT_EXTENDED] as $endpoint) {
+        foreach (self::ENDPOINTS as $endpoint) {
             if (hash_equals(self::canonical(self::resource_for($endpoint)), $canonical)) {
                 return $endpoint;
             }
@@ -231,7 +268,7 @@ final class urls {
 
     /**
      * Whether a resource indicator received from a client designates one of this site's MCP endpoints (the
-     * standard one or the extended one). Use {@see self::is_endpoint_resource()} to tell them apart.
+     * standard, the extended or the complete one). Use {@see self::is_endpoint_resource()} to tell them apart.
      *
      * @param string $resource Value of the "resource" parameter.
      * @return bool

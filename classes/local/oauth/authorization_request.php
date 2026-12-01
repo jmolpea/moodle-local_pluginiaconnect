@@ -58,7 +58,7 @@ final class authorization_request {
     public readonly ?string $actor;
     /** @var string|null Closed assistant identifier declared by the gateway. */
     public readonly ?string $actorid;
-    /** @var string MCP endpoint the resource parameter designates: urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED. */
+    /** @var string MCP endpoint the resource parameter designates: one of the urls::ENDPOINT_* constants. */
     public readonly string $endpoint;
 
     /**
@@ -143,7 +143,8 @@ final class authorization_request {
             throw $fail('invalid_request', 'PKCE with the S256 method is required.');
         }
 
-        // 3. The resource must be exactly one of this site's MCP endpoints: the standard one or the extended one (D31).
+        // 3. The resource must be exactly one of this site's MCP endpoints: the standard, the extended (D31) or the
+        // complete one.
         $resource = $get('resource');
         $endpoint = $resource === null ? null : urls::endpoint_of($resource);
         if ($endpoint === null) {

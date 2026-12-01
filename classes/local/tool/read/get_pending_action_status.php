@@ -120,7 +120,11 @@ final class get_pending_action_status extends base_tool {
             'grantid' => $call->grant->grantid,
             'mode' => 'approval',
         ]);
-        if (!$action) {
+        // On the complete connection the actions of tools of the extended connection belong to
+        // get_extended_action_status, whose closed schema covers their results; here they do not exist. On the
+        // standard connection every action of the grant is of a standard tool anyway.
+        $class = $action ? tool_registry::get((string) $action->tool) : null;
+        if (!$action || ($class !== null && tool_registry::endpoint_of($class) !== urls::ENDPOINT_BASE)) {
             throw new tool_exception('not_found', "Pending action {$actionid} was not found.");
         }
         $state = (string) $action->status;

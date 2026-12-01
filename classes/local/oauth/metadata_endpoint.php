@@ -43,6 +43,8 @@ final class metadata_endpoint {
             '/resource-metadata' => 'protected_resource',
             // Amendment 3, D31: the extended connection is an OAuth resource of its own.
             '/resource-metadata-extended' => 'protected_resource_extended',
+            // The complete connection (standard and extended tools together) is a third OAuth resource.
+            '/resource-metadata-full' => 'protected_resource_full',
         ];
         if (!isset($documents[$path])) {
             return response::oauth_error(404, 'not_found', 'Unknown metadata document.');
