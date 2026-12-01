@@ -255,7 +255,8 @@ final class mcp_catalog_test extends \advanced_testcase {
      * administrator with every tool switched on sees the whole base catalogue plus the extension tools, so the base
      * catalogue plus the 3 tools of the only extension batch open (Pluginia Analytics) must stay within the ceiling.
      * Amendment 3, D31: the ceiling applies to each endpoint on its own, counting its whole catalogue; extension
-     * tools always belong to the standard endpoint.
+     * tools always belong to the standard endpoint. The complete connection (urls::ENDPOINT_FULL) serves the two
+     * together and is the documented exception: no tool belongs to it (mcp_full_endpoint_test).
      */
     public function test_no_connection_sees_more_than_71_tools(): void {
         $this->resetAfterTest();

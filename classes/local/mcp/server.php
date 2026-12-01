@@ -44,7 +44,7 @@ final class server {
      * @param request $request Incoming request.
      * @param callable|null $authenticator For tests: function(string $token, ?string $ip): ?grant_context.
      * @param string|null $requestid Request identifier; generated when null.
-     * @param string $endpoint Endpoint that received the request: urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     * @param string $endpoint Endpoint that received the request: one of the urls::ENDPOINT_* constants.
      * @return response
      */
     public static function handle(

@@ -262,7 +262,7 @@ final class tool_registry {
      * standard one here; the decision refuses it anyway.
      *
      * @param grant_context $grant Grant.
-     * @return string urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     * @return string urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED or urls::ENDPOINT_FULL.
      */
     public static function endpoint_of_grant(grant_context $grant): string {
         return urls::endpoint_of((string) $grant->resource) ?? urls::ENDPOINT_BASE;
@@ -270,7 +270,7 @@ final class tool_registry {
 
     /**
      * Class of a tool as seen by one grant: null, exactly as for a name that does not exist, when the tool belongs
-     * to the other endpoint.
+     * to another endpoint. A grant of the complete connection sees the tools of every endpoint.
      *
      * @param string $name Tool name.
      * @param grant_context $grant Grant behind the token.
@@ -278,20 +278,32 @@ final class tool_registry {
      */
     public static function get_for_grant(string $name, grant_context $grant): ?string {
         $class = self::get($name);
-        if ($class === null || self::endpoint_of($class) !== self::endpoint_of_grant($grant)) {
+        if ($class === null || !self::serves(self::endpoint_of_grant($grant), $class)) {
             return null;
         }
         return $class;
     }
 
     /**
-     * The catalogue of one endpoint.
+     * The catalogue of one endpoint. The complete connection serves the catalogue of the standard and the extended
+     * connections together.
      *
-     * @param string $endpoint urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     * @param string $endpoint urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED or urls::ENDPOINT_FULL.
      * @return string[] Tool name => class.
      */
     public static function all_for_endpoint(string $endpoint): array {
-        return array_filter(self::all(), fn(string $class): bool => self::endpoint_of($class) === $endpoint);
+        return array_filter(self::all(), fn(string $class): bool => self::serves($endpoint, $class));
+    }
+
+    /**
+     * Whether an endpoint serves a tool: its own endpoint does, and so does the complete connection.
+     *
+     * @param string $endpoint One of the urls::ENDPOINT_* constants.
+     * @param string $class Tool class.
+     * @return bool
+     */
+    public static function serves(string $endpoint, string $class): bool {
+        return $endpoint === urls::ENDPOINT_FULL || self::endpoint_of($class) === $endpoint;
     }
 
     /**

@@ -113,7 +113,8 @@ Example:
 php local/pluginiaconnect/cli/revoke_all.php --yes --disable';
 $string['connection_endpoint_base'] = 'Standard connection: courses, activities, grades, forums, reports and Pluginia plugins';
 $string['connection_endpoint_extended'] = 'Extended connection: teacher reports, management, administration and messages';
-$string['connection_endpoint_unknown'] = 'Unrecognised connection: its address matches neither endpoint of this site';
+$string['connection_endpoint_full'] = 'Complete connection: all the tools of the standard and the extended connections';
+$string['connection_endpoint_unknown'] = 'Unrecognised connection: its address matches no endpoint of this site';
 $string['connections_actor'] = 'On behalf of {$a}, as declared by the gateway';
 $string['connections_col_actions'] = 'Actions';
 $string['connections_col_client'] = 'Application';

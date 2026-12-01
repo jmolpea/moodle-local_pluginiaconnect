@@ -97,9 +97,19 @@ final class server_metadata {
     }
 
     /**
+     * Protected resource metadata (RFC 9728) of the complete connection: the tools of the standard and the extended
+     * connections together. Same authorization server; the scopes are those of both.
+     *
+     * @return array
+     */
+    public static function protected_resource_full(): array {
+        return self::protected_resource_for(urls::ENDPOINT_FULL);
+    }
+
+    /**
      * Protected resource metadata of one endpoint.
      *
-     * @param string $endpoint urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     * @param string $endpoint One of the urls::ENDPOINT_* constants.
      * @return array
      */
     private static function protected_resource_for(string $endpoint): array {
