@@ -669,7 +669,7 @@ final class activity_service {
 
     /**
      * Moves an activity to a position of a section (0-based among the other activities there; null or past the end
-     * puts it last), with the move API of the course format where it exists (5.0+) and moveto_module() in 4.5.
+     * puts it last), with the move API of the course format where it exists (5.2+) and moveto_module() before.
      *
      * @param \stdClass $course Course record.
      * @param \cm_info $cm The activity.
@@ -709,6 +709,8 @@ final class activity_service {
             }
         } else {
             $mod = $DB->get_record('course_modules', ['id' => $cm->id], '*', MUST_EXIST);
+            // Moodle 5.0 and 5.1 read the module name in moveto_module().
+            $mod->modname = $cm->modname;
             $target = $DB->get_record('course_sections', ['id' => $section->id], '*', MUST_EXIST);
             moveto_module($mod, $target, $before);
         }
