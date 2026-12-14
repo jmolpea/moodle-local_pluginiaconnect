@@ -1,5 +1,62 @@
 # Changes
 
+## 0.5.0-dev (unreleased)
+
+Alpha. Not for production sites. Amendment 4 of the specification: building a course from an instructional
+design.
+
+- A whole course plan (course or new course, settings, general section, sections, activities with access
+  restrictions, completion, add-ons and quiz questions, enrolment methods) is checked with "validate course plan",
+  which lists every problem with the path of the field, and applied with "apply course plan" after approval on the
+  site, all or nothing. A plan on a new course (manager profile) creates it hidden and makes it visible last, if
+  asked. Guest access or a course invitation that the site's defaults already gave the new course is set up and
+  switched on instead of refused.
+- Course settings, sections and activities are refined afterwards with two-step confirmation: update course
+  settings, create and update section, create and update activity (common fields, the fields of the type, add-ons,
+  moving it), add quiz questions (multiple choice, true/false, short answer, numerical, matching, essay,
+  description; refused once the quiz has attempts). Enrolment methods (self, cohort, guest, course invitation) are
+  added and changed with approval.
+- Activity types of the core: page, URL, label, book, assignment, quiz, forum, choice, feedback, glossary, lesson,
+  workshop and, from Moodle 5.0, subsection. No type that needs a file. HTML is cleaned by Moodle.
+- The Pluginia plugins declare their own types (AI Roleplay, AI Viva, Peer Review Studio, AI Live Session,
+  Decision Arena) and add-ons (Forumia on forums, AI Tutor on assignments) through version 2 of the extension point,
+  open from their versions of 14-12-2026. "List activity types" tells the assistant what each one is for and its
+  fields, as a flat list in which a nested field is named by its path (`chapters[].title`).
+- "Get course structure" returns a course ready to edit, with what the connector built and what holds data of users.
+  "Delete built item" deletes, with approval, only a section, activity or enrolment method the connector created and
+  that holds no data of users.
+
+- A fourth connection, the course-building connection (`mcp_build.php`), with its own OAuth resource and metadata
+  (`oauth.php/resource-metadata-build`). A connection made for it is refused by the other three and the other way
+  round; codes and refresh tokens never cross. The complete connection also serves its actions.
+- Fourteen actions registered for it, all switched off until the administrator switches them on: list activity
+  types, get course structure, get build action status, validate course plan, apply course plan, update course
+  settings, create and update section, create and update activity, add quiz questions, add and update enrolment
+  method, delete built item. "Get build action status" reports the changes of this connection waiting for
+  approval. "Delete built item" is the only action that removes anything, and only what the connector itself
+  created (E4-2).
+- New permissions `build.read` and `build.write` (teacher and above), in a new area "Course building" that the user
+  ticks on the consent page.
+- When its actions are switched on, the course-building and the complete connections tell the assistant how to
+  build a course (`instructions`): list the activity types, validate the plan, apply it, then refine.
+- New table `local_pluginiaconnect_built`: which sections, activities and enrolment methods the connector created,
+  in which course, for which user and through which approved change. It is declared to the privacy API (exported;
+  on deletion the records stay but no longer name the user) and is cleared when the course is deleted.
+- Version 2 of the extension point for the Pluginia plugins: `activity_types` and `activity_addons` in
+  `db/pluginiaconnect.php`, with the base classes `activity_type` and `activity_addon`. A module may only declare
+  its own type; only Forumia (on forums) and AI Tutor (on assignments) may declare an add-on. Their settings may
+  take text written by the teacher (instructions, rubrics, criteria), with a maximum length, never keys, secrets,
+  passwords, tokens, endpoints, licences or prompts. Each component opens them from a minimum version of its own.
+  Version 1 keeps working.
+- Requests to the course-building and the complete connections may carry up to 4 MB when they call an action of
+  the course-building connection (a whole course plan, up to 2 MB of arguments); every other request keeps the
+  limit of 256 KB on every connection.
+- The argument checker understands nested objects, lists of objects, enumerations of numbers, nullable values,
+  patterns and, below the top level, dates and web addresses, and names the failing value by its path (for example
+  `sections[2].activities[0].settings.grade`). Messages of the existing actions do not change.
+- The approval page keeps the line breaks of the summary of a change.
+- The four caches of the plugin have a name on the cache administration page (Moodle Marketplace review, issue #4).
+
 ## 0.4.1-dev (unreleased)
 
 Alpha. Not for production sites.

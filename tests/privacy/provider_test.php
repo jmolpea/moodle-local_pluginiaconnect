@@ -71,7 +71,7 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
     }
 
     /**
-     * The metadata describes the six tables and the two external destinations.
+     * The metadata describes the seven tables (amendment 4 adds the record of built items) and the two external destinations.
      */
     public function test_get_metadata(): void {
         $collection = provider::get_metadata(new collection('local_pluginiaconnect'));
@@ -92,6 +92,7 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
             'local_pluginiaconnect_action',
             'local_pluginiaconnect_audit',
             'local_pluginiaconnect_authcode',
+            'local_pluginiaconnect_built',
             'local_pluginiaconnect_grant',
             'local_pluginiaconnect_idem',
             'local_pluginiaconnect_token',
@@ -117,7 +118,7 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
             $this->assertSame(array_values(array_diff($columns, ['id'])), $declared, $item->get_name());
             $checked++;
         }
-        $this->assertSame(6, $checked);
+        $this->assertSame(7, $checked);
     }
 
     /**

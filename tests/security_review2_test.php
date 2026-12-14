@@ -746,7 +746,10 @@ final class security_review2_test extends \advanced_testcase {
             if (!$requirement->write) {
                 continue;
             }
-            $writes++;
+            // The course-building connection (amendment 4) is counted by mcp_catalog_test; its writes are checked here too.
+            if (tool_registry::endpoint_of($class) !== \local_pluginiaconnect\local\urls::ENDPOINT_BUILD) {
+                $writes++;
+            }
             $this->assertNotSame(tool_requirement::APPROVAL_NONE, $requirement->approval, $name);
             foreach ([null, 'claude', site_policy::ACTOR_COWORK] as $actor) {
                 $this->assertContains(

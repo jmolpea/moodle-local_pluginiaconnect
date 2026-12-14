@@ -81,5 +81,30 @@ function xmldb_local_pluginiaconnect_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026112603, 'local', 'pluginiaconnect');
     }
 
+    if ($oldversion < 2026121400) {
+        global $DB;
+        // Amendment 4, E4-11: provenance of the sections, activities and enrolment methods the connector creates. The
+        // fourteen tools of the course-building connection arrive switched off (D23), like every tool added after
+        // version 1.0; a new observer (course deleted) is loaded from db/events.php.
+        $dbman = $DB->get_manager();
+        $table = new xmldb_table('local_pluginiaconnect_built');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('objecttype', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('objectid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('courseid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('actionid', XMLDB_TYPE_INTEGER, '10', null, null, null, null);
+        $table->add_field('toolname', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('courseid', XMLDB_KEY_FOREIGN, ['courseid'], 'course', ['id']);
+        $table->add_index('objecttype-objectid', XMLDB_INDEX_UNIQUE, ['objecttype', 'objectid']);
+        $table->add_index('userid', XMLDB_INDEX_NOTUNIQUE, ['userid']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+        upgrade_plugin_savepoint(true, 2026121400, 'local', 'pluginiaconnect');
+    }
+
     return true;
 }

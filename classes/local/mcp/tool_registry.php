@@ -18,6 +18,7 @@ namespace local_pluginiaconnect\local\mcp;
 
 use local_pluginiaconnect\extension\loader;
 use local_pluginiaconnect\local\oauth\grant_context;
+use local_pluginiaconnect\local\tool\build;
 use local_pluginiaconnect\local\tool\read;
 use local_pluginiaconnect\local\urls;
 use local_pluginiaconnect\local\tool\write;
@@ -192,6 +193,21 @@ final class tool_registry {
         'reply_my_conversation' => write\reply_my_conversation::class,
         'award_badge' => write\award_badge::class,
         'send_message_to_cohort' => write\send_message_to_cohort::class,
+        // Amendment 4: the course-building connection (endpoint build). Off by default (D23).
+        'list_activity_types' => build\list_activity_types::class,
+        'get_course_structure' => build\get_course_structure::class,
+        'get_build_action_status' => build\get_build_action_status::class,
+        'validate_course_plan' => build\validate_course_plan::class,
+        'apply_course_plan' => build\apply_course_plan::class,
+        'update_course_settings' => build\update_course_settings::class,
+        'create_section' => build\create_section::class,
+        'update_section' => build\update_section::class,
+        'create_activity' => build\create_activity::class,
+        'update_activity' => build\update_activity::class,
+        'add_quiz_questions' => build\add_quiz_questions::class,
+        'add_enrolment_method' => build\add_enrolment_method::class,
+        'update_enrolment_method' => build\update_enrolment_method::class,
+        'delete_built_item' => build\delete_built_item::class,
     ];
 
     /**
@@ -243,18 +259,20 @@ final class tool_registry {
     }
 
     /**
-     * Endpoint a tool belongs to (amendment 3, D31). A tool of the extended connection declares a static endpoint()
-     * method that returns urls::ENDPOINT_EXTENDED; every other tool, and every tool of a Pluginia plugin extension,
-     * belongs to the standard connection.
+     * Endpoint a tool belongs to (amendment 3, D31; amendment 4, E4-5). A tool of the extended connection declares a
+     * static endpoint() method that returns urls::ENDPOINT_EXTENDED, and a tool of the course-building connection one
+     * that returns urls::ENDPOINT_BUILD; every other tool, and every tool of a Pluginia plugin extension, belongs to
+     * the standard connection. No tool belongs to the complete connection, which serves them all.
      *
      * @param string $class Tool class.
-     * @return string urls::ENDPOINT_BASE or urls::ENDPOINT_EXTENDED.
+     * @return string urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED or urls::ENDPOINT_BUILD.
      */
     public static function endpoint_of(string $class): string {
         if (!method_exists($class, 'endpoint') || in_array($class, loader::tools(), true)) {
             return urls::ENDPOINT_BASE;
         }
-        return $class::endpoint() === urls::ENDPOINT_EXTENDED ? urls::ENDPOINT_EXTENDED : urls::ENDPOINT_BASE;
+        $declared = $class::endpoint();
+        return in_array($declared, [urls::ENDPOINT_EXTENDED, urls::ENDPOINT_BUILD], true) ? $declared : urls::ENDPOINT_BASE;
     }
 
     /**
@@ -262,7 +280,7 @@ final class tool_registry {
      * standard one here; the decision refuses it anyway.
      *
      * @param grant_context $grant Grant.
-     * @return string urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED or urls::ENDPOINT_FULL.
+     * @return string One of the urls::ENDPOINT_* constants.
      */
     public static function endpoint_of_grant(grant_context $grant): string {
         return urls::endpoint_of((string) $grant->resource) ?? urls::ENDPOINT_BASE;
@@ -285,10 +303,10 @@ final class tool_registry {
     }
 
     /**
-     * The catalogue of one endpoint. The complete connection serves the catalogue of the standard and the extended
-     * connections together.
+     * The catalogue of one endpoint. The complete connection serves the catalogue of every other connection together
+     * (the course-building one included, amendment 4, E4-3).
      *
-     * @param string $endpoint urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED or urls::ENDPOINT_FULL.
+     * @param string $endpoint One of the urls::ENDPOINT_* constants.
      * @return string[] Tool name => class.
      */
     public static function all_for_endpoint(string $endpoint): array {
@@ -371,9 +389,11 @@ final class tool_registry {
             'write' => $requirement->write,
             'approval' => $requirement->approval,
         ];
-        // Only tools of the extended connection carry the field, so the standard catalogue stays byte for byte.
-        if (self::endpoint_of($class) === urls::ENDPOINT_EXTENDED) {
-            $internal['endpoint'] = urls::ENDPOINT_EXTENDED;
+        // Only tools of the extended and the course-building connections carry the field, so the standard catalogue
+        // stays byte for byte.
+        $endpoint = self::endpoint_of($class);
+        if ($endpoint !== urls::ENDPOINT_BASE) {
+            $internal['endpoint'] = $endpoint;
         }
         return self::describe($class) + ['x-pluginia' => $internal];
     }

@@ -139,6 +139,63 @@ final class rules {
     }
 
     /**
+     * @var string[] Fragments no property name of the settings schema of an activity type or add-on may contain
+     *      (amendment 4, contract 2): keys, secrets, passwords, tokens, endpoints, licences and system prompts.
+     */
+    public const SETTINGS_FORBIDDEN_FRAGMENTS = ['apikey', 'api_key', 'secret', 'password', 'token', 'endpoint', 'licen',
+        'prompt'];
+
+    /**
+     * Reasons why the settings schema of an activity type or an add-on of contract 2 breaks the rules (amendment 4).
+     *
+     * Unlike the inputs of an extension tool, these schemas may take free text written by the teacher (instructions,
+     * rubrics, scenarios, grading criteria): the teacher sees it, the course shows it and the connector cleans it. The
+     * only rules are: an object with additionalProperties false at the top; every string with maxLength; every list
+     * with maxItems; no property name, at any depth, containing one of SETTINGS_FORBIDDEN_FRAGMENTS.
+     *
+     * @param mixed $schema Schema returned by settings_schema().
+     * @return string[] Empty when the schema is acceptable.
+     */
+    public static function settings_schema_problems($schema): array {
+        if (!is_array($schema) || ($schema['type'] ?? null) !== 'object') {
+            return ['the settings schema is not an object'];
+        }
+        $problems = [];
+        if (($schema['additionalProperties'] ?? null) !== false) {
+            $problems[] = 'the settings schema does not set additionalProperties to false';
+        }
+        $pending = [['settings', $schema]];
+        while ($pending) {
+            [$path, $node] = array_pop($pending);
+            if (!is_array($node)) {
+                $problems[] = "{$path} is not a schema";
+                continue;
+            }
+            $types = (array) ($node['type'] ?? []);
+            if (in_array('string', $types, true) && !isset($node['enum']) && !is_int($node['maxLength'] ?? null)) {
+                $problems[] = "{$path} is a string without maxLength";
+            }
+            if (in_array('array', $types, true)) {
+                if (!is_int($node['maxItems'] ?? null)) {
+                    $problems[] = "{$path} is a list without maxItems";
+                }
+                $pending[] = ["{$path}[]", $node['items'] ?? null];
+            }
+            foreach (is_array($node['properties'] ?? null) ? $node['properties'] : [] as $name => $child) {
+                $lower = strtolower((string) $name);
+                foreach (self::SETTINGS_FORBIDDEN_FRAGMENTS as $fragment) {
+                    if (str_contains($lower, $fragment)) {
+                        $problems[] = "{$path}.{$name} has a forbidden name";
+                        break;
+                    }
+                }
+                $pending[] = ["{$path}.{$name}", $child];
+            }
+        }
+        return array_values(array_unique($problems));
+    }
+
+    /**
      * Reasons why the requirements of an extension tool break the rules.
      *
      * @param tool_requirement $requirement Requirements declared by the tool.

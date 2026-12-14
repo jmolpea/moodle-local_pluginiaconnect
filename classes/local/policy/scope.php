@@ -64,6 +64,9 @@ final class scope {
         'conversations.read' => [profile::TEACHER, false],
         'conversations.write' => [profile::TEACHER, true],
         'badges.write' => [profile::TEACHER, true],
+        // Amendment 4, E4-9: building and editing courses, only tools of the course-building connection use them.
+        'build.read' => [profile::TEACHER, false],
+        'build.write' => [profile::TEACHER, true],
         self::OFFLINE => [profile::STUDENT, false],
     ];
 
@@ -85,6 +88,7 @@ final class scope {
         'admin' => ['admin.write'],
         'conversations' => ['conversations.read', 'conversations.write'],
         'badges' => ['badges.write'],
+        'build' => ['build.read', 'build.write'],
     ];
 
     /** @var string[] Minimal read set advertised by the protected resource metadata and the 401 challenge. */

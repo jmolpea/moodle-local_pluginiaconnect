@@ -193,7 +193,10 @@ final class extension_test extends \advanced_testcase {
         foreach (tool_registry::all() as $name => $class) {
             $requirement = $class::requirement();
             $extension = !tool_registry::is_base($name);
-            $this->assertSame([], rules::name_problems($name), $name);
+            // Amendment 4, E4-2: delete_built_item is the only tool allowed to start with a forbidden verb, a base tool
+            // of the course-building connection that only removes what the connector built (mcp_catalog_test).
+            $expected = $name === 'delete_built_item' && !$extension ? ["the name starts with the forbidden verb 'delete'"] : [];
+            $this->assertSame($expected, rules::name_problems($name), $name);
             $this->assertSame([], rules::schema_problems(tool_registry::describe($class), $extension, $requirement->write), $name);
             if ($requirement->write) {
                 $this->assertContains($requirement->approval, ['confirm', 'approval'], "{$name}: a write never runs unconfirmed");

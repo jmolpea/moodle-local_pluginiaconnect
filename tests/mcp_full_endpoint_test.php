@@ -162,7 +162,8 @@ final class mcp_full_endpoint_test extends \advanced_testcase {
         $this->assertSame(site_policy::advertised_scopes(urls::ENDPOINT_FULL), $full['scopes_supported']);
         $union = array_unique(array_merge(
             site_policy::advertised_scopes(urls::ENDPOINT_BASE),
-            site_policy::advertised_scopes(urls::ENDPOINT_EXTENDED)
+            site_policy::advertised_scopes(urls::ENDPOINT_EXTENDED),
+            site_policy::advertised_scopes(urls::ENDPOINT_BUILD)
         ));
         sort($union);
         $scopes = $full['scopes_supported'];
@@ -198,11 +199,15 @@ final class mcp_full_endpoint_test extends \advanced_testcase {
         [$full] = $this->admin_grant(urls::ENDPOINT_FULL);
         [$base] = $this->admin_grant(urls::ENDPOINT_BASE);
         [$extended] = $this->admin_grant(urls::ENDPOINT_EXTENDED);
+        [$build] = $this->admin_grant(urls::ENDPOINT_BUILD);
         $listedfull = $this->listed(urls::ENDPOINT_FULL, $full);
         $listedbase = $this->listed(urls::ENDPOINT_BASE, $base);
         $listedextended = $this->listed(urls::ENDPOINT_EXTENDED, $extended);
+        $listedbuild = $this->listed(urls::ENDPOINT_BUILD, $build);
         $this->assertSame([], array_intersect($listedbase, $listedextended));
-        $expected = array_merge($listedbase, $listedextended);
+        $this->assertSame([], array_intersect($listedbase, $listedbuild));
+        $this->assertSame([], array_intersect($listedextended, $listedbuild));
+        $expected = array_merge($listedbase, $listedextended, $listedbuild);
         sort($expected);
         $sorted = $listedfull;
         sort($sorted);
@@ -213,7 +218,11 @@ final class mcp_full_endpoint_test extends \advanced_testcase {
         $this->assertGreaterThan(tool_registry::MAX_PER_CONNECTION, count($listedfull));
         $standard = count(tool_registry::all_for_endpoint(urls::ENDPOINT_BASE));
         $extendedcount = count(tool_registry::all_for_endpoint(urls::ENDPOINT_EXTENDED));
-        $this->assertSame($standard + $extendedcount, count(tool_registry::all_for_endpoint(urls::ENDPOINT_FULL)));
+        $buildcount = count(tool_registry::all_for_endpoint(urls::ENDPOINT_BUILD));
+        $this->assertSame(
+            $standard + $extendedcount + $buildcount,
+            count(tool_registry::all_for_endpoint(urls::ENDPOINT_FULL))
+        );
         $this->assertContains('list_my_courses', $listedfull);
         $this->assertContains('create_group', $listedfull);
         $this->assertContains('get_pending_action_status', $listedfull);
@@ -300,7 +309,7 @@ final class mcp_full_endpoint_test extends \advanced_testcase {
 
     public function test_connection_name_of_the_complete_endpoint(): void {
         $this->assertSame(
-            'Complete connection: all the tools of the standard and the extended connections',
+            'Complete connection: all the tools of the standard, extended and course-building connections',
             get_string('connection_endpoint_' . urls::ENDPOINT_FULL, 'local_pluginiaconnect')
         );
         $this->admin_grant(urls::ENDPOINT_FULL);

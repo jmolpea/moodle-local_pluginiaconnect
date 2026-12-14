@@ -107,6 +107,16 @@ final class server_metadata {
     }
 
     /**
+     * Protected resource metadata (RFC 9728) of the course-building connection (amendment 4, E4-5). Same
+     * authorization server; the scopes are those of its own tools.
+     *
+     * @return array
+     */
+    public static function protected_resource_build(): array {
+        return self::protected_resource_for(urls::ENDPOINT_BUILD);
+    }
+
+    /**
      * Protected resource metadata of one endpoint.
      *
      * @param string $endpoint One of the urls::ENDPOINT_* constants.

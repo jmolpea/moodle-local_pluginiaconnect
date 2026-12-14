@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/pluginiaconnect/db" VERSION="20261124" COMMENT="XMLDB file for Moodle local/pluginiaconnect"
+<XMLDB PATH="local/pluginiaconnect/db" VERSION="20261214" COMMENT="XMLDB file for Moodle local/pluginiaconnect"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -184,6 +184,26 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="timeexpires" UNIQUE="false" FIELDS="timeexpires"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_pluginiaconnect_built" COMMENT="Provenance: sections, activities and enrolment methods created by the connector (amendment 4, E4-11). The only source of what delete_built_item may remove.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="objecttype" TYPE="char" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="section, activity or enrol."/>
+        <FIELD NAME="objectid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="course_sections.id, course_modules.id or enrol.id."/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="User the assistant acted for; 0 once the user's data was deleted."/>
+        <FIELD NAME="actionid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Confirmed or approved action that created the item."/>
+        <FIELD NAME="toolname" TYPE="char" LENGTH="64" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="courseid" TYPE="foreign" FIELDS="courseid" REFTABLE="course" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="objecttype-objectid" UNIQUE="true" FIELDS="objecttype, objectid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
       </INDEXES>
     </TABLE>
   </TABLES>

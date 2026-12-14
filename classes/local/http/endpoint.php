@@ -48,11 +48,13 @@ final class endpoint {
      * Prepares a session-less endpoint and returns the request. Ends the script
      * with a JSON error when the request cannot be served at all.
      *
+     * @param int $maxbody Size limit of the body in bytes: request::MAX_BODY, or request::MAX_BODY_BUILD for the MCP
+     *                     endpoints that serve the tools of the course-building connection (amendment 4).
      * @return request
      */
-    public static function bootstrap(): request {
+    public static function bootstrap(int $maxbody = request::MAX_BODY): request {
         set_exception_handler([self::class, 'handle_exception']);
-        $request = request::from_globals();
+        $request = request::from_globals($maxbody);
         $refusal = self::precheck($request);
         if ($refusal !== null) {
             $refusal->send();
@@ -89,7 +91,7 @@ final class endpoint {
         if ($request->body_too_large()) {
             return response::json(413, [
                 'error' => 'invalid_request',
-                'error_description' => 'The request body is larger than 256 KB.',
+                'error_description' => 'The request body is larger than ' . $request->max_body_text() . '.',
             ]);
         }
         return null;

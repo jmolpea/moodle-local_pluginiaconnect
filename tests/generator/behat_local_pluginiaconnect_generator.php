@@ -49,6 +49,19 @@ class behat_local_pluginiaconnect_generator extends behat_generator_base {
                 'required' => ['user', 'client', 'activity'],
                 'switchids' => ['user' => 'userid', 'client' => 'clientid', 'activity' => 'activityid'],
             ],
+            'built activities' => [
+                'singular' => 'built activity',
+                'datagenerator' => 'built_activity',
+                'required' => ['activity', 'user'],
+                'switchids' => ['activity' => 'activityid', 'user' => 'userid'],
+            ],
+            'pending build changes' => [
+                'singular' => 'pending build change',
+                'datagenerator' => 'pending_build_change',
+                'required' => ['user', 'client', 'tool'],
+                'switchids' => ['user' => 'userid', 'client' => 'clientid', 'course' => 'courseid',
+                    'activity' => 'activityid'],
+            ],
             'calls' => [
                 'singular' => 'call',
                 'datagenerator' => 'call',

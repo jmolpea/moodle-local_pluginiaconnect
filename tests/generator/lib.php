@@ -73,7 +73,8 @@ class local_pluginiaconnect_generator extends component_generator_base {
     /**
      * Creates an active connection of a user with a client.
      *
-     * @param array $data userid and clientid (required); profile, scopes, actor (optional).
+     * @param array $data userid and clientid (required); profile, scopes, actor, endpoint (optional: 'extended', 'full'
+     *                    or 'build' for a connection to that endpoint instead of the standard one).
      * @return stdClass Grant record.
      */
     public function create_connection(array $data): stdClass {
@@ -84,7 +85,9 @@ class local_pluginiaconnect_generator extends component_generator_base {
             'clientid' => $data['clientid'],
             'profile' => $data['profile'] ?? 'student',
             'scopes' => $data['scopes'] ?? 'profile courses.read grades.read offline_access',
-            'resource' => rtrim($CFG->wwwroot, '/') . '/local/pluginiaconnect/mcp.php',
+            'resource' => !empty($data['endpoint'])
+                ? \local_pluginiaconnect\local\urls::resource_for((string) $data['endpoint'])
+                : rtrim($CFG->wwwroot, '/') . '/local/pluginiaconnect/mcp.php',
             'actor' => $data['actor'] ?? null,
             'actorid' => null,
             'status' => 1,
@@ -127,6 +130,90 @@ class local_pluginiaconnect_generator extends component_generator_base {
             'args' => json_encode($args),
             'argshash' => hash('sha256', json_encode($args)),
             'summary' => 'Change the visibility of an activity.',
+            'status' => 'pending',
+            'result' => null,
+            'timeexpires' => $now + 15 * MINSECS,
+            'timecreated' => $now,
+            'timeresolved' => null,
+        ];
+        $record->id = $DB->insert_record('local_pluginiaconnect_action', $record);
+        return $record;
+    }
+
+    /**
+     * Records an existing activity as created by the course-building connection (amendment 4, E4-11), so that
+     * delete_built_item may delete it.
+     *
+     * @param array $data activityid (course module id) and userid (required).
+     * @return stdClass Provenance record.
+     */
+    public function create_built_activity(array $data): stdClass {
+        global $DB;
+        $courseid = (int) $DB->get_field('course_modules', 'course', ['id' => $data['activityid']], MUST_EXIST);
+        \local_pluginiaconnect\local\build\provenance::record(
+            \local_pluginiaconnect\local\build\provenance::ACTIVITY,
+            (int) $data['activityid'],
+            $courseid,
+            (int) $data['userid'],
+            null,
+            'create_activity'
+        );
+        return $DB->get_record('local_pluginiaconnect_built', [
+            'objecttype' => \local_pluginiaconnect\local\build\provenance::ACTIVITY,
+            'objectid' => $data['activityid'],
+        ], '*', MUST_EXIST);
+    }
+
+    /**
+     * Creates a change of the course-building connection that waits for the user's approval: a course plan with one
+     * section holding a page and a quiz with one question (apply_course_plan), or the deletion of a built activity
+     * (delete_built_item). The connection of the user with the client must be one to the course-building endpoint.
+     *
+     * @param array $data userid, clientid and tool (required); for apply_course_plan courseid and optionally section and
+     *                    page (names); for delete_built_item activityid (course module id).
+     * @return stdClass Action record.
+     */
+    public function create_pending_build_change(array $data): stdClass {
+        global $DB;
+        $grantid = $DB->get_field('local_pluginiaconnect_grant', 'id', [
+            'userid' => $data['userid'],
+            'clientid' => $data['clientid'],
+        ], MUST_EXIST);
+        if ($data['tool'] === 'apply_course_plan') {
+            $args = [
+                'course_id' => (int) $data['courseid'],
+                'sections' => [[
+                    'name' => $data['section'] ?? 'Module 1',
+                    'activities' => [
+                        [
+                            'type' => 'page',
+                            'name' => $data['page'] ?? 'Welcome',
+                            'settings' => ['content' => '<p>Read this first.</p>'],
+                        ],
+                        [
+                            'type' => 'quiz',
+                            'name' => 'Check your understanding',
+                            'questions' => [['type' => 'truefalse', 'text' => '<p>The sky is blue.</p>', 'correct' => true]],
+                        ],
+                    ],
+                ]],
+            ];
+        } else if ($data['tool'] === 'delete_built_item') {
+            $args = ['item_type' => 'activity', 'item_id' => (int) $data['activityid']];
+        } else {
+            throw new coding_exception('Unknown tool of a pending build change: ' . $data['tool']);
+        }
+        $json = json_encode($args, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $now = time();
+        $record = (object) [
+            'userid' => $data['userid'],
+            'grantid' => $grantid,
+            'tool' => $data['tool'],
+            'mode' => 'approval',
+            'tokenhash' => null,
+            'args' => $json,
+            'argshash' => hash('sha256', $json),
+            'summary' => 'A change requested through the course-building connection.',
             'status' => 'pending',
             'result' => null,
             'timeexpires' => $now + 15 * MINSECS,

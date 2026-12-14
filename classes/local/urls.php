@@ -61,8 +61,14 @@ final class urls {
      */
     public const ENDPOINT_FULL = 'full';
 
+    /**
+     * @var string The course-building connection (amendment 4, E4-5): a fourth MCP endpoint with the tools that build
+     *      and edit a course from an instructional design. The complete connection serves its tools too.
+     */
+    public const ENDPOINT_BUILD = 'build';
+
     /** @var string[] Every endpoint, in a fixed order. */
-    public const ENDPOINTS = [self::ENDPOINT_BASE, self::ENDPOINT_EXTENDED, self::ENDPOINT_FULL];
+    public const ENDPOINTS = [self::ENDPOINT_BASE, self::ENDPOINT_EXTENDED, self::ENDPOINT_FULL, self::ENDPOINT_BUILD];
 
     /**
      * Base URL of the plugin, without trailing slash.
@@ -139,6 +145,24 @@ final class urls {
     }
 
     /**
+     * Canonical URL of the course-building MCP endpoint (amendment 4, E4-5). It is an OAuth resource of its own.
+     *
+     * @return string
+     */
+    public static function resource_build(): string {
+        return self::base() . '/mcp_build.php';
+    }
+
+    /**
+     * URL of the protected resource metadata document of the course-building endpoint.
+     *
+     * @return string
+     */
+    public static function resource_metadata_build(): string {
+        return self::issuer() . '/resource-metadata-build';
+    }
+
+    /**
      * The OAuth resource of an endpoint.
      *
      * @param string $endpoint One of the ENDPOINT_* constants.
@@ -148,6 +172,7 @@ final class urls {
         return match ($endpoint) {
             self::ENDPOINT_EXTENDED => self::resource_extended(),
             self::ENDPOINT_FULL => self::resource_full(),
+            self::ENDPOINT_BUILD => self::resource_build(),
             default => self::resource(),
         };
     }
@@ -162,6 +187,7 @@ final class urls {
         return match ($endpoint) {
             self::ENDPOINT_EXTENDED => self::resource_metadata_extended(),
             self::ENDPOINT_FULL => self::resource_metadata_full(),
+            self::ENDPOINT_BUILD => self::resource_metadata_build(),
             default => self::resource_metadata(),
         };
     }
@@ -268,7 +294,7 @@ final class urls {
 
     /**
      * Whether a resource indicator received from a client designates one of this site's MCP endpoints (the
-     * standard, the extended or the complete one). Use {@see self::is_endpoint_resource()} to tell them apart.
+     * standard, the extended, the complete or the course-building one). Use {@see self::is_endpoint_resource()} to tell them apart.
      *
      * @param string $resource Value of the "resource" parameter.
      * @return bool
