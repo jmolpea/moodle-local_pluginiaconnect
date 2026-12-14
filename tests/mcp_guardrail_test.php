@@ -232,11 +232,77 @@ final class mcp_guardrail_test extends \advanced_testcase {
     }
 
     public function test_validator_required_shape_and_unknown_schema(): void {
-        $properties = ['id' => ['type' => 'integer'], 'weird' => ['type' => 'object']];
+        $properties = ['id' => ['type' => 'integer'], 'weird' => ['type' => 'tuple']];
         $this->assertSame("'id' is required.", schema_validator::validate([], $properties, ['id']));
         $this->assertSame('Arguments must be a JSON object.', schema_validator::validate([1, 2], $properties, []));
         $this->assertSame('Arguments must be a JSON object.', schema_validator::validate('x', $properties, []));
         $this->assertSame("'weird' cannot be validated.", schema_validator::validate(['weird' => []], $properties, []));
         $this->assertSame("Unknown argument 'a??b'.", schema_validator::validate(['a<>b' => 1], $properties, []));
+        // Amendment 4: nested objects are closed like the arguments, and a list of types passes as any of them.
+        $properties = ['plan' => ['type' => 'object', 'required' => ['name'], 'properties' => [
+            'name' => ['type' => 'string', 'maxLength' => 5],
+            'ref' => ['type' => ['integer', 'string']],
+        ]]];
+        $this->assertNull(schema_validator::validate(['plan' => ['name' => 'a', 'ref' => 3]], $properties, []));
+        $this->assertNull(schema_validator::validate(['plan' => ['name' => 'a', 'ref' => 'a1']], $properties, []));
+        $this->assertSame("'plan' must be an object.", schema_validator::validate(['plan' => [1]], $properties, []));
+        $this->assertSame("'plan.name' is required.", schema_validator::validate(['plan' => []], $properties, []));
+        // Lists of objects name the failing value by its JSON path; number enums and nested dates are checked.
+        $lists = ['sections' => ['type' => 'array', 'maxItems' => 3, 'items' => ['type' => 'object', 'properties' => [
+            'activities' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                'grade' => ['type' => 'integer', 'enum' => [10, 20]],
+                'due' => ['type' => ['string', 'null'], 'format' => 'date-time', 'maxLength' => 40],
+            ]]],
+        ]]]];
+        $plan = ['sections' => [['activities' => []], ['activities' => [['grade' => 10], ['grade' => 15]]]]];
+        $this->assertSame(
+            "'sections[1].activities[1].grade' must be one of: 10, 20.",
+            schema_validator::validate($plan, $lists, [])
+        );
+        $plan = ['sections' => [['activities' => [['due' => null], ['due' => '2027-02-30T10:00:00Z']]]]];
+        $this->assertStringStartsWith(
+            "'sections[0].activities[1].due' must be an ISO 8601 date-time",
+            schema_validator::validate($plan, $lists, [])
+        );
+        $this->assertSame("'sections[0]' must be an object.", schema_validator::validate(['sections' => [5]], $lists, []));
+        $this->assertSame(
+            "'plan' has an unknown member 'x'.",
+            schema_validator::validate(['plan' => ['name' => 'a', 'x' => 1]], $properties, [])
+        );
+        $this->assertSame(
+            "'plan.name' must have at most 5 characters.",
+            schema_validator::validate(['plan' => ['name' => 'abcdef']], $properties, [])
+        );
+        $this->assertSame(
+            "'plan.ref' must be an integer.",
+            schema_validator::validate(['plan' => ['name' => 'a', 'ref' => true]], $properties, [])
+        );
+        // An open object (additionalProperties true and no properties) only has to be an object: its members are
+        // checked by the service that uses it. With properties, an object stays closed whatever additionalProperties says.
+        $properties = [
+            'settings' => ['type' => 'object', 'additionalProperties' => true, 'maxProperties' => 2],
+            'completion' => ['type' => 'object', 'additionalProperties' => true, 'properties' => ['mode' => ['type' => 'string']]],
+            'sections' => ['type' => 'array', 'maxItems' => 2, 'items' => ['type' => 'object', 'properties' => [
+                'addons' => ['type' => 'object', 'additionalProperties' => true],
+            ]]],
+        ];
+        $this->assertNull(schema_validator::validate(['settings' => ['grade' => 10, 'x' => ['y' => 1]]], $properties, []));
+        $this->assertNull(schema_validator::validate(['settings' => []], $properties, []));
+        $plan = ['sections' => [['addons' => ['forumia' => ['on' => true]]]]];
+        $this->assertNull(schema_validator::validate($plan, $properties, []));
+        $this->assertSame("'settings' must be an object.", schema_validator::validate(['settings' => [1, 2]], $properties, []));
+        $this->assertSame("'settings' must be an object.", schema_validator::validate(['settings' => 'x'], $properties, []));
+        $this->assertSame(
+            "'settings' must have at most 2 members.",
+            schema_validator::validate(['settings' => ['a' => 1, 'b' => 2, 'c' => 3]], $properties, [])
+        );
+        $this->assertSame(
+            "'sections[0].addons' must be an object.",
+            schema_validator::validate(['sections' => [['addons' => [5]]]], $properties, [])
+        );
+        $this->assertSame(
+            "'completion' has an unknown member 'x'.",
+            schema_validator::validate(['completion' => ['mode' => 'auto', 'x' => 1]], $properties, [])
+        );
     }
 }

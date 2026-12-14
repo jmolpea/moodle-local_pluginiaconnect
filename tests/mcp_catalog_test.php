@@ -17,6 +17,7 @@
 namespace local_pluginiaconnect;
 
 use local_pluginiaconnect\extension\loader;
+use local_pluginiaconnect\extension\rules;
 use local_pluginiaconnect\local\mcp\tool_registry;
 use local_pluginiaconnect\local\policy\profile;
 use local_pluginiaconnect\local\policy\scope;
@@ -67,6 +68,12 @@ final class mcp_catalog_test extends \advanced_testcase {
         'get_analytics_course_report', 'get_analytics_site_report', 'get_analytics_messaging_settings',
     ];
 
+    /** @var string[] The write tools of the course-building connection (amendment 4), in alphabetical order. */
+    private const BUILD_WRITE_TOOLS = [
+        'add_enrolment_method', 'add_quiz_questions', 'apply_course_plan', 'create_activity', 'create_section',
+        'delete_built_item', 'update_activity', 'update_course_settings', 'update_enrolment_method', 'update_section',
+    ];
+
     /** @var string[] Patterns that would turn a description into an instruction for the model. */
     private const INSTRUCTION_PATTERNS = [
         '/\bignore\b/i', '/\byou must\b/i', '/\byou should\b/i', '/\balways call\b/i', '/\bnever call\b/i',
@@ -101,15 +108,22 @@ final class mcp_catalog_test extends \advanced_testcase {
                 $this->assertDoesNotMatchRegularExpression($pattern, $mcp['title'], "{$name} title matches {$pattern}");
             }
 
-            // Strict input schema.
+            // Strict input schema. Amendment 4: only the tools of the course-building connection take objects (the plan,
+            // the completion, the access restriction, the settings and add-ons of an activity) as arguments; their
+            // whole schema is walked by assert_bounded_input().
             $this->assertSame('object', $mcp['inputSchema']['type']);
             $this->assertFalse($mcp['inputSchema']['additionalProperties']);
+            $build = tool_registry::endpoint_of($class) === urls::ENDPOINT_BUILD;
             foreach ($definition->properties as $property => $schema) {
-                $this->assertContains(
-                    $schema['type'],
-                    ['integer', 'number', 'string', 'boolean', 'array'],
-                    "{$name}.{$property}"
-                );
+                if ($build) {
+                    $this->assert_bounded_input($schema, "{$name}.{$property}");
+                } else {
+                    $this->assertContains(
+                        $schema['type'],
+                        ['integer', 'number', 'string', 'boolean', 'array'],
+                        "{$name}.{$property}"
+                    );
+                }
                 if ($schema['type'] === 'string') {
                     $this->assertTrue(
                         isset($schema['maxLength']) || isset($schema['enum']),
@@ -154,10 +168,10 @@ final class mcp_catalog_test extends \advanced_testcase {
                 $this->assertIsArray($class::output_fields($candidate));
             }
         }
-        $this->assertCount(136, tool_registry::base());
+        $this->assertCount(150, tool_registry::base());
         // The AI usage report of courses only exists from Moodle 5.x (D27): there it is listed, in 4.5 it is not.
         $this->assertCount(
-            tool_registry::available(get_ai_usage_report::class) ? 136 : 135,
+            tool_registry::available(get_ai_usage_report::class) ? 150 : 149,
             array_intersect_key(tool_registry::all(), tool_registry::base())
         );
     }
@@ -200,6 +214,13 @@ final class mcp_catalog_test extends \advanced_testcase {
     public function test_no_tool_deletes_anything(): void {
         $pattern = '/^(delete|remove|unenrol|unenroll|purge|reset|erase|destroy|drop|wipe|uninstall)_/';
         foreach (tool_registry::all() as $name => $class) {
+            if ($name === 'delete_built_item') {
+                // Amendment 4, E4-2: the only exception. It removes only what the connector itself built, on the
+                // course-building connection, always with approval on the site.
+                $this->assertSame(urls::ENDPOINT_BUILD, tool_registry::endpoint_of($class));
+                $this->assertSame('approval', $class::requirement()->approval);
+                continue;
+            }
             $this->assertDoesNotMatchRegularExpression($pattern, $name, "{$name}: the connector has no tool that removes");
             foreach (array_keys($class::definition()->properties) as $property) {
                 $this->assertDoesNotMatchRegularExpression(
@@ -230,17 +251,30 @@ final class mcp_catalog_test extends \advanced_testcase {
             'actor_id', 'user_from', 'userid_from', 'owner_id', 'modified_by'];
         $pattern = '/(^|_)(as|from|by|behalf|author|sender|grader|impersonat|actor|owner)(_|$)/';
         $writes = 0;
+        $buildwrites = [];
         foreach (tool_registry::all() as $name => $class) {
             if (!$class::requirement()->write) {
                 continue;
             }
-            $writes++;
+            if (tool_registry::endpoint_of($class) === urls::ENDPOINT_BUILD) {
+                $buildwrites[] = $name;
+            } else {
+                $writes++;
+            }
             foreach (array_keys($class::definition()->properties) as $property) {
                 $this->assertNotContains($property, $forbidden, "{$name}.{$property}");
                 $this->assertDoesNotMatchRegularExpression($pattern, (string) $property, "{$name}.{$property}");
             }
+            // Amendment 4: inside the objects of a course-building tool (the plan, the activity) no member names
+            // somebody to act for either. The pattern is not applied there: 'from' is the start of an access window.
+            foreach (rules::property_names(tool_registry::describe($class)['inputSchema']) as $property) {
+                $this->assertNotContains($property, $forbidden, "{$name}: {$property}");
+            }
         }
+        // The writes of the standard and the extended connections, and those of the course-building one (amendment 4).
         $this->assertSame(39, $writes);
+        sort($buildwrites);
+        $this->assertSame(self::BUILD_WRITE_TOOLS, $buildwrites);
         foreach (['as_user', 'author_id', 'from_user', 'on_behalf_of', 'sender_id'] as $bad) {
             $this->assertMatchesRegularExpression($pattern, $bad);
         }
@@ -264,7 +298,7 @@ final class mcp_catalog_test extends \advanced_testcase {
         // Counted from the registry itself: the static catalogue of each endpoint plus the extension tools the loader
         // really accepts (always on the standard endpoint), and, on the standard endpoint, never fewer than the seats
         // of the extension batches already open (self::BASE_EXTENSION_TOOLS), installed here or not.
-        $static = [urls::ENDPOINT_BASE => 0, urls::ENDPOINT_EXTENDED => 0];
+        $static = [urls::ENDPOINT_BASE => 0, urls::ENDPOINT_EXTENDED => 0, urls::ENDPOINT_BUILD => 0];
         foreach (tool_registry::base() as $class) {
             $static[tool_registry::endpoint_of($class)]++;
         }
@@ -276,7 +310,7 @@ final class mcp_catalog_test extends \advanced_testcase {
         foreach ($static as $endpoint => $count) {
             $this->assertLessThanOrEqual(tool_registry::MAX_PER_CONNECTION, $count, $endpoint);
         }
-        foreach ([urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED] as $endpoint) {
+        foreach ([urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED, urls::ENDPOINT_BUILD] as $endpoint) {
             $this->assertLessThanOrEqual(
                 tool_registry::MAX_PER_CONNECTION,
                 count(tool_registry::all_for_endpoint($endpoint)),
@@ -289,7 +323,7 @@ final class mcp_catalog_test extends \advanced_testcase {
             }
         }
         $seen = 0;
-        foreach ([urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED] as $endpoint) {
+        foreach ([urls::ENDPOINT_BASE, urls::ENDPOINT_EXTENDED, urls::ENDPOINT_BUILD] as $endpoint) {
             $max = 0;
             foreach (profile::all() as $profile) {
                 $usable = site_policy::usable_tools($profile, scope::all(), null, $endpoint);
@@ -329,7 +363,13 @@ final class mcp_catalog_test extends \advanced_testcase {
             fn(string $class): bool => tool_registry::endpoint_of($class) === urls::ENDPOINT_EXTENDED
         ));
         $this->assertSame([], array_intersect($extended, self::BASE_TOOLS));
-        $this->assertCount(count(tool_registry::base()) - 68, $extended);
+        // Amendment 4: the 14 tools of the course-building connection belong to neither.
+        $build = array_keys(array_filter(
+            tool_registry::base(),
+            fn(string $class): bool => tool_registry::endpoint_of($class) === urls::ENDPOINT_BUILD
+        ));
+        $this->assertCount(14, $build);
+        $this->assertCount(count(tool_registry::base()) - 68 - 14, $extended);
         $this->assertLessThanOrEqual(tool_registry::MAX_PER_CONNECTION, count($extended));
         // The definitions of the standard connection, schemas included, are pinned by their fingerprint (review
         // 1126-04: a write of the extended connection once changed the output schema of get_pending_action_status).
@@ -343,13 +383,14 @@ final class mcp_catalog_test extends \advanced_testcase {
             hash('sha256', json_encode($standard, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
             'A definition of the standard connection changed: that is a catalogue change of the base (spec 19.3).'
         );
-        // The catalogue file keeps the standard part byte for byte: no endpoint field on its tools.
+        // The catalogue file keeps the standard part byte for byte: no endpoint field on its tools. The others carry
+        // their own connection, the extended one or (amendment 4) the course-building one.
         foreach (tool_registry::catalog()['tools'] as $entry) {
-            $this->assertSame(
-                in_array($entry['name'], self::BASE_TOOLS, true) ? null : urls::ENDPOINT_EXTENDED,
-                $entry['x-pluginia']['endpoint'] ?? null,
-                $entry['name']
-            );
+            $expected = null;
+            if (!in_array($entry['name'], self::BASE_TOOLS, true)) {
+                $expected = in_array($entry['name'], $build, true) ? urls::ENDPOINT_BUILD : urls::ENDPOINT_EXTENDED;
+            }
+            $this->assertSame($expected, $entry['x-pluginia']['endpoint'] ?? null, $entry['name']);
         }
     }
 
@@ -357,5 +398,52 @@ final class mcp_catalog_test extends \advanced_testcase {
         $this->assertNull(tool_registry::get('run_sql'));
         $this->assertNull(tool_registry::get(''));
         $this->assertNotNull(tool_registry::get('list_my_courses'));
+    }
+
+    /**
+     * Amendment 4: an argument of a course-building tool, at any depth, is bounded and closed. Every string has a
+     * maximum length or an enumeration and no address format; every list has a maximum number of items; every object
+     * is closed (additionalProperties false), except the open objects 'settings' and 'addons' of an activity, which have
+     * no 'properties' at all and are checked by activity_service against the schema of the type or the add-on.
+     *
+     * @param array $schema Schema of the argument or of a value inside it.
+     * @param string $path Path for messages.
+     */
+    private function assert_bounded_input(array $schema, string $path): void {
+        $types = (array) ($schema['type'] ?? []);
+        $this->assertNotEmpty($types, "{$path}: every schema declares its type");
+        foreach ($types as $type) {
+            $this->assertContains($type, ['integer', 'number', 'string', 'boolean', 'array', 'object', 'null'], $path);
+        }
+        $this->assertNotSame('uri', $schema['format'] ?? null, "{$path}: no address format in a course-building tool");
+        if (in_array('string', $types, true)) {
+            $this->assertTrue(isset($schema['maxLength']) || isset($schema['enum']), "{$path}: free strings need a maximum length");
+        }
+        if (in_array('array', $types, true)) {
+            $this->assertArrayHasKey('maxItems', $schema, "{$path}: a list needs a maximum number of items");
+            $this->assertIsArray($schema['items'] ?? null, "{$path}: a list without the schema of its items");
+            $this->assert_bounded_input($schema['items'], "{$path}[]");
+        }
+        if (in_array('object', $types, true)) {
+            if (($schema['additionalProperties'] ?? null) === true) {
+                $this->assertArrayNotHasKey('properties', $schema, "{$path}: an open object lists no properties");
+                // The parts of a plan given to validate_course_plan, which checks them itself and lists every problem.
+                $plan = ['validate_course_plan.course', 'validate_course_plan.general_section',
+                    'validate_course_plan.sections[]', 'validate_course_plan.enrolment_methods[]'];
+                if (!in_array($path, $plan, true)) {
+                    $member = substr($path, (int) strrpos($path, '.') + 1);
+                    $this->assertContains($member, ['settings', 'addons'], "{$path} is open");
+                }
+                return;
+            }
+            $this->assertFalse($schema['additionalProperties'] ?? null, "{$path} is not closed");
+            $properties = (array) ($schema['properties'] ?? []);
+            foreach ((array) ($schema['required'] ?? []) as $required) {
+                $this->assertArrayHasKey($required, $properties, "{$path}: required property without a schema");
+            }
+            foreach ($properties as $property => $child) {
+                $this->assert_bounded_input((array) $child, "{$path}.{$property}");
+            }
+        }
     }
 }

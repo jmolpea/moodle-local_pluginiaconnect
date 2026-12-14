@@ -79,4 +79,9 @@ $observers = [
         'eventname' => '\core\event\role_deleted',
         'callback' => '\local_pluginiaconnect\observer::role_definition_changed',
     ],
+    // Amendment 4: the provenance of what the connector built in a course goes with the course.
+    [
+        'eventname' => '\core\event\course_deleted',
+        'callback' => '\local_pluginiaconnect\observer::course_deleted',
+    ],
 ];

@@ -113,8 +113,14 @@ abstract class write_tool extends base_tool {
         // The status tool of the standard connection only sees the actions of its own grant: a tool of the extended
         // connection points to the page of the site and to the status tool of its own connection (encargo 1126-05).
         // That status tool starts off (D23), so the text holds whether or not the administrator switched it on.
-        if (method_exists(static::class, 'endpoint') && static::endpoint() === urls::ENDPOINT_EXTENDED) {
+        $endpoint = method_exists(static::class, 'endpoint') ? static::endpoint() : null;
+        if ($endpoint === urls::ENDPOINT_EXTENDED) {
             return $text . " The outcome is shown on that page of the site; if the tool 'get_extended_action_status' "
+                . 'is available, it returns it.';
+        }
+        // Amendment 4: the course-building connection has its own status tool, which also starts off (D23).
+        if ($endpoint === urls::ENDPOINT_BUILD) {
+            return $text . " The outcome is shown on that page of the site; if the tool 'get_build_action_status' "
                 . 'is available, it returns it.';
         }
         return $text . " The tool 'get_pending_action_status' returns the outcome.";

@@ -17,6 +17,7 @@
 namespace local_pluginiaconnect;
 
 use local_pluginiaconnect\event\connection_granted;
+use local_pluginiaconnect\local\build\provenance;
 use local_pluginiaconnect\local\config;
 use local_pluginiaconnect\local\oauth\client_repository;
 use local_pluginiaconnect\local\oauth\token_service;
@@ -145,5 +146,15 @@ final class observer {
             return;
         }
         eligibility::invalidate_all();
+    }
+
+    /**
+     * A course was deleted: forget what the connector built in it (amendment 4, E4-11).
+     *
+     * @param \core\event\course_deleted $event The event.
+     * @return void
+     */
+    public static function course_deleted(\core\event\course_deleted $event): void {
+        provenance::forget_course((int) $event->objectid);
     }
 }

@@ -363,7 +363,9 @@ final class call_pipeline {
                         . $details['retryafter'] . ' seconds.'
                 );
             }
-            $result = $tool->execute($args, $call);
+            // The tool can record which confirmed or approved action created what it builds (amendment 4, E4-11).
+            $applying = $approved ?? $confirmed;
+            $result = $tool->execute($args, $applying ? $call->with_action((int) $applying->id) : $call);
             if ($result->thirdparty > 0 && exposure_budget::add($grant->grantid, $result->thirdparty)) {
                 self::budget_reached($grant, $toolname);
             }

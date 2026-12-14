@@ -32,6 +32,15 @@ final class request {
     /** @var int Maximum accepted body size in bytes. */
     public const MAX_BODY = 262144;
 
+    /**
+     * @var int Maximum body size in bytes of the endpoints that serve the tools of the course-building connection
+     *      (amendment 4: a course plan may carry 2 MB of arguments, which take more bytes once escaped in JSON). Above
+     *      MAX_BODY the MCP server only accepts a call of a tool of that connection (server::handle()).
+     */
+    public const MAX_BODY_BUILD = 4194304;
+
+    /** @var int Size limit of this request, in bytes. */
+    private int $maxbody;
     /** @var string HTTP method in upper case. */
     private string $method;
     /** @var array Header values keyed by lower-case name. */
@@ -56,6 +65,8 @@ final class request {
      * @param array $query Query parameters.
      * @param bool $https Whether the request is HTTPS.
      * @param string $ip Remote address.
+     * @param int $maxbody Size limit of the body in bytes: MAX_BODY, or MAX_BODY_BUILD for the endpoints that serve
+     *                     the tools of the course-building connection.
      */
     public function __construct(
         string $method,
@@ -63,8 +74,10 @@ final class request {
         string $body = '',
         array $query = [],
         bool $https = true,
-        string $ip = '0.0.0.0'
+        string $ip = '0.0.0.0',
+        int $maxbody = self::MAX_BODY
     ) {
+        $this->maxbody = max(self::MAX_BODY, min($maxbody, self::MAX_BODY_BUILD));
         $this->method = strtoupper($method);
         $this->headers = [];
         foreach ($headers as $name => $value) {
@@ -72,7 +85,7 @@ final class request {
                 $this->headers[strtolower($name)] = $value;
             }
         }
-        $this->bodytoolarge = strlen($body) > self::MAX_BODY;
+        $this->bodytoolarge = strlen($body) > $this->maxbody;
         $this->body = $this->bodytoolarge ? '' : $body;
         $this->query = $query;
         $this->https = $https;
@@ -82,9 +95,12 @@ final class request {
     /**
      * Builds the request from the PHP environment.
      *
+     * @param int $maxbody Size limit of the body in bytes: MAX_BODY, or MAX_BODY_BUILD for the endpoints that serve
+     *                     the tools of the course-building connection.
      * @return self
      */
-    public static function from_globals(): self {
+    public static function from_globals(int $maxbody = self::MAX_BODY): self {
+        $maxbody = max(self::MAX_BODY, min($maxbody, self::MAX_BODY_BUILD));
         // phpcs:disable moodle.Security.Superglobals, moodle.Files.RequireLogin
         $headers = [];
         foreach ($_SERVER as $key => $value) {
@@ -112,11 +128,11 @@ final class request {
         $method = isset($_SERVER['REQUEST_METHOD']) && is_string($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
         $length = isset($headers['content-length']) ? (int) $headers['content-length'] : 0;
         $body = '';
-        if ($length > self::MAX_BODY) {
+        if ($length > $maxbody) {
             // Do not read an oversized body at all: mark it with one byte over the limit.
-            $body = str_repeat(' ', self::MAX_BODY + 1);
+            $body = str_repeat(' ', $maxbody + 1);
         } else if (in_array(strtoupper($method), ['POST', 'PUT', 'PATCH'], true)) {
-            $body = (string) file_get_contents('php://input', false, null, 0, self::MAX_BODY + 1);
+            $body = (string) file_get_contents('php://input', false, null, 0, $maxbody + 1);
         }
         $query = [];
         foreach ($_GET as $name => $value) {
@@ -125,7 +141,25 @@ final class request {
             }
         }
         // phpcs:enable
-        return new self($method, $headers, $body, $query, is_https(), (string) getremoteaddr());
+        return new self($method, $headers, $body, $query, is_https(), (string) getremoteaddr(), $maxbody);
+    }
+
+    /**
+     * Size limit of this request's body, in bytes.
+     *
+     * @return int
+     */
+    public function max_body(): int {
+        return $this->maxbody;
+    }
+
+    /**
+     * Size limit of the body as shown in error messages, e.g. "256 KB" or "4 MB".
+     *
+     * @return string
+     */
+    public function max_body_text(): string {
+        return $this->maxbody >= 1048576 ? intdiv($this->maxbody, 1048576) . ' MB' : intdiv($this->maxbody, 1024) . ' KB';
     }
 
     /**

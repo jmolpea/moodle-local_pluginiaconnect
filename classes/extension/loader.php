@@ -19,7 +19,8 @@ namespace local_pluginiaconnect\extension;
 use local_pluginiaconnect\local\mcp\tool_registry;
 
 /**
- * Loads the tools that Pluginia plugins declare (amendment 2, section 10B).
+ * Loads the tools that Pluginia plugins declare (amendment 2, section 10B), and the activity types and add-ons of
+ * contract 2 (amendment 4, section 4).
  *
  * Only the components of a fixed list in this class are looked at; no other plugin can add a tool. For
  * each one that is installed, at or above its minimum version, the declarative file db/pluginiaconnect.php
@@ -27,6 +28,16 @@ use local_pluginiaconnect\local\mcp\tool_registry;
  * prohibitions. An entry that fails is left out and its reason kept for the diagnostics page; it never
  * affects the base catalogue or the other entries. A site without the plugin lists exactly what it listed
  * before.
+ *
+ * Contract 2 adds two optional keys, 'activity_types' (type => class) and 'activity_addons' (name => class), with a
+ * minimum version of their own per component (ACTIVITY_MINIMUMS; tools keep theirs). A mod_ component may only declare
+ * the type named like its module; only local_forumia ('forumia', on forum) and local_rsmaxtutor ('aitutor', on assign)
+ * may declare an add-on, named like their reserved infix. The class must live in \COMPONENT\pluginiaconnect\ and extend
+ * activity_type or activity_addon. The settings schema of a type or an add-on is not held to the rules of tool inputs:
+ * teacher-written free text (instructions, rubrics, scenarios, grading criteria) is allowed; it must be an object with
+ * additionalProperties false, every string must have maxLength (or an enum), every list maxItems, and no property name
+ * may contain apikey, api_key, secret, password, token, endpoint, licen or prompt (rules::settings_schema_problems()).
+ * A refused entry goes to the report under 'type:NAME' or 'addon:NAME', like a refused tool.
  *
  * The result is kept for the request, keyed by the installed version of each listed plugin.
  *
@@ -36,7 +47,7 @@ use local_pluginiaconnect\local\mcp\tool_registry;
  */
 final class loader {
     /** @var int[] Versions of the extension contract this connector understands. */
-    public const CONTRACTS = [1];
+    public const CONTRACTS = [1, 2];
 
     /** @var string Format of the catalogue file of a component (pluginiaconnect/tools.json). */
     public const CATALOG_FORMAT = '1';
@@ -59,10 +70,30 @@ final class loader {
         'local_coursehead' => ['coursehead', null],
     ];
 
+    /**
+     * @var array Contract 2 (amendment 4): component => minimum plugin version for its activity types and add-ons. A
+     *      null minimum means not open yet; a component not listed here can declare neither.
+     */
+    private const ACTIVITY_MINIMUMS = [
+        'mod_airoleplay' => 2026121400,
+        'mod_aiviva' => 2026121400,
+        'mod_peerreviewstudio' => 2026121400,
+        'mod_ailivesession' => 2026121400,
+        'mod_decisionarena' => 2026121400,
+        'local_forumia' => 2026121400,
+        'local_rsmaxtutor' => 2026121400,
+    ];
+
+    /** @var array Contract 2: add-on name (the reserved infix of its component) => module it attaches to. */
+    public const ADDON_TARGETS = ['forumia' => 'forum', 'aitutor' => 'assign'];
+
     /** @var array|null Result of the last load: ['key' => ..., 'tools' => ..., 'report' => ...]. */
     private static ?array $loaded = null;
 
-    /** @var array Components added by unit tests: component => [infix, minimum, declaration file]. */
+    /**
+     * @var array Components added by unit tests: component => [infix, minimum, declaration file, installed version,
+     *      minimum for activity types and add-ons (optional, null when absent)].
+     */
     private static array $testcomponents = [];
 
     /**
@@ -97,6 +128,38 @@ final class loader {
     }
 
     /**
+     * Accepted activity types of contract 2 (amendment 4). The type registry adds the core types and filters by
+     * availability and by the module being enabled.
+     *
+     * @return string[] Type (module name) => class extending activity_type.
+     */
+    public static function activity_types(): array {
+        return self::load()['types'];
+    }
+
+    /**
+     * Accepted activity add-ons of contract 2 (amendment 4).
+     *
+     * @return string[] Add-on name => class extending activity_addon.
+     */
+    public static function activity_addons(): array {
+        return self::load()['addons'];
+    }
+
+    /**
+     * Minimum version of a component for its activity types and add-ons, or null when not open.
+     *
+     * @param string $component Component name.
+     * @return int|null
+     */
+    private static function activity_minimum(string $component): ?int {
+        if (isset(self::$testcomponents[$component])) {
+            return self::$testcomponents[$component][4] ?? null;
+        }
+        return self::ACTIVITY_MINIMUMS[$component] ?? null;
+    }
+
+    /**
      * Component that declared an accepted tool, or null.
      *
      * @param string $name Tool name.
@@ -110,7 +173,8 @@ final class loader {
      * What was found for every whitelisted component, for the diagnostics page.
      *
      * @return array Component => ['status' => string, 'version' => int|null, 'catalog' => int|null,
-     *               'tools' => string[], 'rejected' => [name => reason]].
+     *               'tools' => string[], 'activity_types' => string[], 'activity_addons' => string[],
+     *               'rejected' => [name => reason]]. Refused types and add-ons are keyed 'type:NAME' and 'addon:NAME'.
      */
     public static function report(): array {
         return self::load()['report'];
@@ -154,7 +218,9 @@ final class loader {
     /**
      * Adds components for unit tests of the loader. Refused outside PHPUnit.
      *
-     * @param array $components Component => [infix, minimum version, absolute path of its declaration file].
+     * @param array $components Component => [infix, minimum version, absolute path of its declaration file,
+     *                          installed version (default 1), minimum version for activity types and add-ons
+     *                          (contract 2; default null, not open)].
      * @return void
      */
     public static function set_test_components(array $components): void {
@@ -191,21 +257,26 @@ final class loader {
         $base = tool_registry::base();
         $tools = [];
         $owners = [];
+        $types = [];
+        $addons = [];
         $report = [];
         foreach (self::components() as $component => [$infix, $minimum]) {
             $entry = ['status' => 'not_installed', 'version' => $versions[$component], 'catalog' => null, 'tools' => [],
-                'rejected' => []];
+                'activity_types' => [], 'activity_addons' => [], 'rejected' => []];
             if ($versions[$component] !== null) {
                 $entry = self::load_component($component, $infix, $minimum, $versions[$component], $base + $tools, $entry);
                 foreach ($entry['accepted'] ?? [] as $name => $class) {
                     $tools[$name] = $class;
                     $owners[$name] = $component;
                 }
-                unset($entry['accepted']);
+                $types += $entry['acceptedtypes'] ?? [];
+                $addons += $entry['acceptedaddons'] ?? [];
+                unset($entry['accepted'], $entry['acceptedtypes'], $entry['acceptedaddons']);
             }
             $report[$component] = $entry;
         }
-        self::$loaded = ['key' => $key, 'tools' => $tools, 'owners' => $owners, 'report' => $report];
+        self::$loaded = ['key' => $key, 'tools' => $tools, 'owners' => $owners, 'types' => $types, 'addons' => $addons,
+            'report' => $report];
         return self::$loaded;
     }
 
@@ -264,12 +335,12 @@ final class loader {
             $entry['status'] = 'no_declaration';
             return $entry;
         }
-        if ($minimum === null) {
-            $entry['status'] = 'not_accepted_yet';
-            return $entry;
-        }
-        if ($version < $minimum) {
-            $entry['status'] = 'version_too_old';
+        // Tools and, from contract 2, activity types and add-ons open separately, each from its own minimum version.
+        $activityminimum = self::activity_minimum($component);
+        $toolsopen = $minimum !== null && $version >= $minimum;
+        $activityopen = $activityminimum !== null && $version >= $activityminimum;
+        if (!$toolsopen && !$activityopen) {
+            $entry['status'] = $minimum === null && $activityminimum === null ? 'not_accepted_yet' : 'version_too_old';
             return $entry;
         }
         try {
@@ -277,9 +348,11 @@ final class loader {
         } catch (\Throwable $e) {
             $declaration = null;
         }
+        $contract = is_array($declaration) ? ($declaration['contract'] ?? null) : null;
         if (
-            !is_array($declaration) || !in_array($declaration['contract'] ?? null, self::CONTRACTS, true)
+            !is_array($declaration) || !in_array($contract, self::CONTRACTS, true)
             || !is_int($declaration['catalog'] ?? null) || !is_array($declaration['tools'] ?? null)
+            || !is_array($declaration['activity_types'] ?? []) || !is_array($declaration['activity_addons'] ?? [])
         ) {
             $entry['status'] = 'invalid_declaration';
             return $entry;
@@ -290,7 +363,8 @@ final class loader {
         foreach ($declaration['tools'] as $name => $class) {
             $name = (string) $name;
             try {
-                $problems = self::check_entry($component, $infix, $name, $class, $taken + $accepted);
+                $problems = $toolsopen ? self::check_entry($component, $infix, $name, $class, $taken + $accepted)
+                    : ['the tools of this component are not accepted yet'];
             } catch (\Throwable $e) {
                 $problems = ['the definition could not be read'];
             }
@@ -303,7 +377,111 @@ final class loader {
             $entry['tools'][] = $name;
         }
         $entry['accepted'] = $accepted;
+
+        // Contract 2 (amendment 4): activity types and add-ons.
+        $entry['acceptedtypes'] = [];
+        $entry['acceptedaddons'] = [];
+        foreach (['activity_types' => 'type', 'activity_addons' => 'addon'] as $key => $kind) {
+            foreach ($declaration[$key] ?? [] as $name => $class) {
+                $name = (string) $name;
+                try {
+                    if ($contract < 2) {
+                        $problems = ['activity types and add-ons need contract 2'];
+                    } else if (!$activityopen) {
+                        $problems = ['the activity types and add-ons of this component are not accepted yet'];
+                    } else if ($kind === 'type') {
+                        $problems = self::check_activity_type($component, $name, $class);
+                    } else {
+                        $problems = self::check_activity_addon($component, $infix, $name, $class);
+                    }
+                } catch (\Throwable $e) {
+                    $problems = ['the definition could not be read'];
+                }
+                if ($problems) {
+                    $entry['rejected'][$kind . ':' . substr($name, 0, 64)] = implode('; ', $problems);
+                    continue;
+                }
+                $entry[$kind === 'type' ? 'acceptedtypes' : 'acceptedaddons'][$name] = ltrim($class, '\\');
+                $entry[$key][] = $name;
+            }
+        }
         return $entry;
+    }
+
+    /**
+     * Reasons why one declared activity type is refused (contract 2).
+     *
+     * @param string $component Component that declares it.
+     * @param string $type Declared type.
+     * @param mixed $class Declared class.
+     * @return string[] Empty when the type is accepted.
+     */
+    public static function check_activity_type(string $component, string $type, $class): array {
+        $problems = [];
+        if (!str_starts_with($component, 'mod_') || $type !== substr($component, 4)) {
+            $problems[] = 'a component may only declare the activity type named like its own module';
+        }
+        $problems = array_merge($problems, self::class_problems($component, $class, activity_type::class));
+        if ($problems) {
+            return $problems;
+        }
+        $class = ltrim($class, '\\');
+        if ($class::modname() !== $type) {
+            $problems[] = 'modname() does not match the declared type';
+        }
+        return array_merge($problems, rules::settings_schema_problems($class::settings_schema()));
+    }
+
+    /**
+     * Reasons why one declared activity add-on is refused (contract 2).
+     *
+     * @param string $component Component that declares it.
+     * @param string $infix Reserved infix of the component.
+     * @param string $name Declared add-on name.
+     * @param mixed $class Declared class.
+     * @return string[] Empty when the add-on is accepted.
+     */
+    public static function check_activity_addon(string $component, string $infix, string $name, $class): array {
+        $problems = [];
+        if ($name !== $infix || !isset(self::ADDON_TARGETS[$name])) {
+            $problems[] = 'only local_forumia (forumia) and local_rsmaxtutor (aitutor) may declare an add-on, named like '
+                . 'their reserved infix';
+        }
+        $problems = array_merge($problems, self::class_problems($component, $class, activity_addon::class));
+        if ($problems) {
+            return $problems;
+        }
+        $class = ltrim($class, '\\');
+        if ($class::name() !== $name) {
+            $problems[] = 'name() does not match the declared name';
+        }
+        if ($class::target() !== self::ADDON_TARGETS[$name]) {
+            $problems[] = "target() must be '" . self::ADDON_TARGETS[$name] . "'";
+        }
+        return array_merge($problems, rules::settings_schema_problems($class::settings_schema()));
+    }
+
+    /**
+     * Reasons why a declared class of contract 2 is refused: outside the namespace of its component, missing, or not
+     * extending the base class.
+     *
+     * @param string $component Component that declares it.
+     * @param mixed $class Declared class.
+     * @param string $base Base class it must extend.
+     * @return string[]
+     */
+    private static function class_problems(string $component, $class, string $base): array {
+        if (!is_string($class) || !str_starts_with(ltrim($class, '\\'), $component . '\\pluginiaconnect\\')) {
+            return ["the class is not in the namespace {$component}\\pluginiaconnect"];
+        }
+        $class = ltrim($class, '\\');
+        if (!class_exists($class)) {
+            return ['the class does not exist'];
+        }
+        if (!is_subclass_of($class, $base)) {
+            return ['the class does not extend a base class of the extension point'];
+        }
+        return [];
     }
 
     /**

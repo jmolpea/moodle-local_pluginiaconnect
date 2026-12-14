@@ -37,10 +37,13 @@ require(__DIR__ . '/../../config.php');
 
 use local_pluginiaconnect\local\http\endpoint;
 use local_pluginiaconnect\local\http\origin_guard;
+use local_pluginiaconnect\local\http\request;
 use local_pluginiaconnect\local\mcp\server;
 use local_pluginiaconnect\local\urls;
 
-$request = endpoint::bootstrap();
+// It also serves the tools of the course-building connection (amendment 4, E4-3): a course plan may be larger than
+// the usual limit, which the server still applies to every other request.
+$request = endpoint::bootstrap(request::MAX_BODY_BUILD);
 
 $refused = origin_guard::check($request);
 if ($refused !== null) {

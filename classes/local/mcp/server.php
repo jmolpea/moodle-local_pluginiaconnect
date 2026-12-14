@@ -66,10 +66,7 @@ final class server {
             ]);
         }
         if ($request->body_too_large()) {
-            return response::json(413, [
-                'error' => 'payload_too_large',
-                'error_description' => 'The request body is larger than 256 KB.',
-            ]);
+            return self::too_large($request->max_body_text());
         }
 
         // A generous limit per address, before authentication, against floods of any kind of request.
@@ -124,6 +121,11 @@ final class server {
         if (!is_array($params) || ($params !== [] && array_is_list($params))) {
             return jsonrpc::error($id, jsonrpc::INVALID_PARAMS, "'params' must be an object.", 400);
         }
+        // Amendment 4: a body above the usual limit is only accepted for a call of a tool of the course-building
+        // connection (a whole course plan); every other request keeps the limit of 256 KB on every endpoint.
+        if (strlen($request->body()) > request::MAX_BODY && !self::is_build_call($method, $params, $grant)) {
+            return self::too_large(intdiv(request::MAX_BODY, 1024) . ' KB');
+        }
         $meta = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
         $requestid = $requestid ?? \core\uuid::generate();
 
@@ -131,6 +133,59 @@ final class server {
             return self::modern($request, $grant, $user, $method, $params, $meta, $hasid, $id, $requestid);
         }
         return self::legacy($request, $grant, $user, $method, $params, $hasid, $id, $requestid);
+    }
+
+    /**
+     * 413 answer of a body over the size limit.
+     *
+     * @param string $limit Limit as shown, e.g. "256 KB".
+     * @return response
+     */
+    private static function too_large(string $limit): response {
+        return response::json(413, [
+            'error' => 'payload_too_large',
+            'error_description' => 'The request body is larger than ' . $limit . '.',
+        ]);
+    }
+
+    /**
+     * Whether a request is a tools/call of a tool of the course-building connection that the grant may see: the only
+     * request allowed a body above request::MAX_BODY (amendment 4).
+     *
+     * @param string $method JSON-RPC method.
+     * @param array $params Parameters.
+     * @param grant_context $grant Grant behind the token.
+     * @return bool
+     */
+    private static function is_build_call(string $method, array $params, grant_context $grant): bool {
+        $name = $params['name'] ?? null;
+        if ($method !== 'tools/call' || !is_string($name)) {
+            return false;
+        }
+        $class = tool_registry::get_for_grant($name, $grant);
+        return $class !== null && tool_registry::endpoint_of($class) === urls::ENDPOINT_BUILD;
+    }
+
+    /**
+     * Instructions for the assistant returned when it starts a session (amendment 4, section 2): only on the
+     * endpoints that serve the tools of the course-building connection, and only while the grant can use
+     * list_activity_types (the tools start off, D23).
+     *
+     * @param grant_context $grant Grant behind the token.
+     * @return string|null
+     */
+    public static function instructions(grant_context $grant): ?string {
+        $endpoint = tool_registry::endpoint_of_grant($grant);
+        if (!in_array($endpoint, [urls::ENDPOINT_BUILD, urls::ENDPOINT_FULL], true)) {
+            return null;
+        }
+        $usable = site_policy::usable_tools($grant->profile, $grant->scopes, $grant->actorid, $endpoint);
+        if (!isset($usable['list_activity_types'])) {
+            return null;
+        }
+        $text = 'Before designing a course, call list_activity_types; prepare the plan, check it with '
+            . 'validate_course_plan and apply it with apply_course_plan; then refine it with the individual tools.';
+        return $endpoint === urls::ENDPOINT_BUILD ? $text : 'To build or edit a course: ' . lcfirst($text);
     }
 
     /**
@@ -176,11 +231,16 @@ final class server {
         switch ($method) {
             case 'initialize':
                 $requested = $params['protocolVersion'] ?? null;
-                return jsonrpc::result($id, [
+                $initialized = [
                     'protocolVersion' => in_array($requested, protocol::LEGACY, true) ? $requested : protocol::LEGACY[0],
                     'capabilities' => ['tools' => ['listChanged' => false]],
                     'serverInfo' => protocol::server_info(),
-                ]);
+                ];
+                $instructions = self::instructions($grant);
+                if ($instructions !== null) {
+                    $initialized['instructions'] = $instructions;
+                }
+                return jsonrpc::result($id, $initialized);
             case 'ping':
                 return jsonrpc::result($id, new \stdClass());
             case 'tools/list':
@@ -251,10 +311,16 @@ final class server {
         $servermeta = [protocol::META_SERVERINFO => protocol::server_info()];
         switch ($method) {
             case 'server/discover':
-                return jsonrpc::result($id, [
+                $discovered = [
                     'resultType' => 'complete',
                     'supportedVersions' => protocol::supported(),
                     'capabilities' => ['tools' => new \stdClass()],
+                ];
+                $instructions = self::instructions($grant);
+                if ($instructions !== null) {
+                    $discovered['instructions'] = $instructions;
+                }
+                return jsonrpc::result($id, $discovered + [
                     'ttlMs' => protocol::DISCOVER_TTL_MS,
                     'cacheScope' => 'private',
                     '_meta' => $servermeta,

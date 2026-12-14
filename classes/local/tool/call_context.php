@@ -34,6 +34,11 @@ final class call_context {
     public readonly \context $context;
     /** @var string Request identifier. */
     public readonly string $requestid;
+    /**
+     * @var int|null The confirmed or approved action a write tool is applying, inside execute(); null for a read, for a
+     *      preview and for a write that needed no step. Tools record it with what they create (amendment 4, E4-11).
+     */
+    public readonly ?int $actionid;
 
     /**
      * Constructor.
@@ -42,11 +47,29 @@ final class call_context {
      * @param \stdClass $user User the call runs as.
      * @param \context $context Context resolved from the arguments.
      * @param string $requestid Request identifier.
+     * @param int|null $actionid The confirmed or approved action being applied, if any.
      */
-    public function __construct(grant_context $grant, \stdClass $user, \context $context, string $requestid) {
+    public function __construct(
+        grant_context $grant,
+        \stdClass $user,
+        \context $context,
+        string $requestid,
+        ?int $actionid = null
+    ) {
         $this->grant = $grant;
         $this->user = $user;
         $this->context = $context;
         $this->requestid = $requestid;
+        $this->actionid = $actionid;
+    }
+
+    /**
+     * The same call, applying a confirmed or approved action.
+     *
+     * @param int $actionid Action id.
+     * @return self
+     */
+    public function with_action(int $actionid): self {
+        return new self($this->grant, $this->user, $this->context, $this->requestid, $actionid);
     }
 }

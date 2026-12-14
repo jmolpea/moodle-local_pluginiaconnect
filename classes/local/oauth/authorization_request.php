@@ -143,8 +143,8 @@ final class authorization_request {
             throw $fail('invalid_request', 'PKCE with the S256 method is required.');
         }
 
-        // 3. The resource must be exactly one of this site's MCP endpoints: the standard, the extended (D31) or the
-        // complete one.
+        // 3. The resource must be exactly one of this site's MCP endpoints: the standard, the extended (D31), the
+        // complete or the course-building one (amendment 4, E4-5).
         $resource = $get('resource');
         $endpoint = $resource === null ? null : urls::endpoint_of($resource);
         if ($endpoint === null) {

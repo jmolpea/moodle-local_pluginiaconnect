@@ -23,6 +23,7 @@ use core_privacy\local\request\contextlist;
 use core_privacy\local\request\transform;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
+use local_pluginiaconnect\local\build\provenance;
 use local_pluginiaconnect\local\oauth\token_service;
 
 /**
@@ -76,6 +77,8 @@ class provider implements
                 'timeexpires', 'timecreated', 'timeresolved',
             ],
             'idem' => ['grantid', 'tool', 'keyhash', 'argshash', 'result', 'timeexpires'],
+            // Amendment 4, E4-11: provenance of what the connector created in courses.
+            'built' => ['objecttype', 'objectid', 'courseid', 'userid', 'actionid', 'toolname', 'timecreated'],
         ];
         foreach ($tables as $table => $fields) {
             $described = [];
@@ -129,6 +132,8 @@ class provider implements
         foreach (self::USER_TABLES as $table) {
             $userlist->add_from_sql('userid', "SELECT userid FROM {{$table}}", []);
         }
+        // Records of built items whose user was already removed name nobody (userid 0).
+        $userlist->add_from_sql('userid', 'SELECT userid FROM {' . provenance::TABLE . '} WHERE userid > 0', []);
     }
 
     /**
@@ -250,6 +255,25 @@ class provider implements
                 (object) ['repeats' => $repeats]
             );
         }
+
+        // Sections, activities and enrolment methods the connector created for the user (amendment 4).
+        $built = [];
+        $records = $DB->get_records(provenance::TABLE, ['userid' => $userid], 'timecreated ASC, id ASC');
+        foreach ($records as $record) {
+            $built[] = (object) [
+                'objecttype' => $record->objecttype,
+                'objectid' => $record->objectid,
+                'courseid' => $record->courseid,
+                'tool' => $record->toolname,
+                'timecreated' => transform::datetime($record->timecreated),
+            ];
+        }
+        if ($built) {
+            writer::with_context($context)->export_data(
+                [$root, get_string('privacy:path:built', 'local_pluginiaconnect')],
+                (object) ['built' => $built]
+            );
+        }
     }
 
     /**
@@ -267,6 +291,10 @@ class provider implements
         foreach (self::USER_TABLES as $table) {
             $userids = array_merge($userids, $DB->get_fieldset_sql("SELECT DISTINCT userid FROM {{$table}}"));
         }
+        $userids = array_merge(
+            $userids,
+            $DB->get_fieldset_sql('SELECT DISTINCT userid FROM {' . provenance::TABLE . '} WHERE userid > 0')
+        );
         foreach (array_unique(array_map('intval', $userids)) as $userid) {
             self::delete_user($userid);
         }
@@ -315,6 +343,8 @@ class provider implements
         }
         $DB->delete_records('local_pluginiaconnect_action', ['userid' => $userid]);
         $DB->delete_records('local_pluginiaconnect_audit', ['userid' => $userid]);
+        // What the connector built stays recorded as built by it (E4-2 depends on it), but no longer names the user.
+        provenance::anonymise_user($userid);
         // Tokens, authorization codes and grants are deleted outright: with the rows gone no token can be used again.
         token_service::delete_user_data($userid);
     }
@@ -332,7 +362,7 @@ class provider implements
                 return true;
             }
         }
-        return false;
+        return $userid > 0 && $DB->record_exists(provenance::TABLE, ['userid' => $userid]);
     }
 
     /**

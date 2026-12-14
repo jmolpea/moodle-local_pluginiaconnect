@@ -273,6 +273,7 @@ final class mcp_extended_endpoint_test extends \advanced_testcase {
             count(tool_registry::all()),
             count(tool_registry::all_for_endpoint(urls::ENDPOINT_BASE))
                 + count(tool_registry::all_for_endpoint(urls::ENDPOINT_EXTENDED))
+                + count(tool_registry::all_for_endpoint(urls::ENDPOINT_BUILD))
         );
 
         $extended = site_policy::usable_tools('admin', scope::all(), null, urls::ENDPOINT_EXTENDED);
@@ -310,7 +311,9 @@ final class mcp_extended_endpoint_test extends \advanced_testcase {
             if (tool_registry::endpoint_of($class) === urls::ENDPOINT_BASE) {
                 $this->assertArrayNotHasKey('endpoint', $entry['x-pluginia'], $entry['name']);
             } else {
-                $this->assertSame(urls::ENDPOINT_EXTENDED, $entry['x-pluginia']['endpoint'], $entry['name']);
+                // Extended or, since amendment 4, course-building.
+                $this->assertSame(tool_registry::endpoint_of($class), $entry['x-pluginia']['endpoint'], $entry['name']);
+                $this->assertContains($entry['x-pluginia']['endpoint'], [urls::ENDPOINT_EXTENDED, urls::ENDPOINT_BUILD]);
             }
         }
         $entry = tool_registry::catalog_entry(\local_pluginiaconnect_extended_probe::class);

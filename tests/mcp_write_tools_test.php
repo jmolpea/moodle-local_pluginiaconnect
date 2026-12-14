@@ -1166,7 +1166,7 @@ final class mcp_write_tools_test extends \advanced_testcase {
         // Roles that may make changes in the course, at site level and in the category.
         $canwrite = ['editingteacher', 'manager', 'admin'];
         $calls = $this->valid_calls();
-        $this->assertCount(136, tool_registry::base());
+        $this->assertCount(150, tool_registry::base());
         $this->assertCount(12, $calls);
         $before = $this->fingerprint();
 
