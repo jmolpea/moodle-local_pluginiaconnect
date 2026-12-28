@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_pluginiaconnect';
-$plugin->version   = 2026122800;
+$plugin->version   = 2026122900;
 $plugin->requires  = 2024100700;        // Moodle 4.5.
 $plugin->supported = [405, 503];
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.5.1-dev';
+$plugin->release   = '0.6.0-dev';

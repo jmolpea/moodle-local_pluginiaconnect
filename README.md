@@ -4,7 +4,7 @@ Pluginia Connect lets a user connect an AI assistant (such as Claude, ChatGPT or
 Copilot Cowork) to their own account on a site running Moodle™ LMS, through the Model Context
 Protocol (MCP) and OAuth 2.1.
 
-**Status: alpha (0.5.1-dev). Not for production sites.** See "Status of this alpha".
+**Status: alpha (0.6.0-dev). Not for production sites.** See "Status of this alpha".
 
 ## What it does
 

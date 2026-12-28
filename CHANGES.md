@@ -1,5 +1,10 @@
 # Changes
 
+## 0.6.0-dev (unreleased)
+
+Alpha. Not for production sites. Decisions taken after the audit of 22-12-2026. Every new function is optional
+and arrives switched off, on new sites and on sites that update; what is not optional is said where it applies.
+
 ## 0.5.1-dev (unreleased)
 
 Alpha. Not for production sites. Corrections after the internal audit of 22-12-2026. No table, setting,
