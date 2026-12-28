@@ -48,7 +48,24 @@ if (in_array($action, ['revoke', 'revokeuser', 'revokeclient'], true) && $target
     if (!data_submitted()) {
         throw new moodle_exception('invalidrequest', 'error');
     }
-    if ($confirm) {
+    // What the action would disconnect right now, counted the way the list counts, and one of its rows
+    // for the names: the administrator confirms a person or an application by name, not a bare ID.
+    $now = time();
+    if ($action === 'revoke') {
+        $row = connections::get($target, $now);
+        $count = $row ? 1 : 0;
+    } else {
+        $byuser = $action === 'revokeuser';
+        $count = connections::count($byuser ? $target : null, $byuser ? null : $target, $now);
+        $row = $count ? connections::search($byuser ? $target : null, $byuser ? null : $target, 0, 1, $now)[0] : null;
+    }
+    if ($row === null) {
+        redirect($baseurl, get_string('adminconnections_gone', $component), null, \core\output\notification::NOTIFY_INFO);
+    }
+    // The confirmation carries the number it announced. If it is no longer the number, somebody connected or
+    // disconnected meanwhile: nothing is disconnected and the question is asked again with the current number.
+    $announced = optional_param('count', -1, PARAM_INT);
+    if ($confirm && $announced === $count) {
         if ($action === 'revoke') {
             $count = connections::revoke_one($target) ? 1 : 0;
         } else if ($action === 'revokeuser') {
@@ -65,10 +82,24 @@ if (in_array($action, ['revoke', 'revokeuser', 'revokeclient'], true) && $target
     }
     echo $OUTPUT->header();
     echo $OUTPUT->heading(get_string('adminconnections', $component));
+    if ($confirm) {
+        echo $OUTPUT->notification(
+            get_string('adminconnections_confirm_changed', $component),
+            \core\output\notification::NOTIFY_WARNING,
+            false
+        );
+    }
     echo $OUTPUT->confirm(
-        get_string('adminconnections_confirm_' . $action, $component, $target),
+        get_string('adminconnections_confirm_' . $action . '_named', $component, (object) [
+            'id' => $target,
+            'user' => s($row['userfullname']),
+            'client' => s($row['clientname']),
+            'count' => $count,
+        ]),
         new single_button(
-            new moodle_url($baseurl, ['action' => $action, 'target' => $target, 'confirm' => 1, 'sesskey' => sesskey()]),
+            new moodle_url($baseurl, [
+                'action' => $action, 'target' => $target, 'confirm' => 1, 'count' => $count, 'sesskey' => sesskey(),
+            ]),
             get_string('adminconnections_revoke', $component),
             'post'
         ),
@@ -98,6 +129,12 @@ $rows = connections::search($userid ?: null, $clientid ?: null, $page * $perpage
 foreach ($rows as $index => $row) {
     $rows[$index]['actorlabel'] = get_string('connections_actor', $component, $row['actor']);
     $rows[$index]['userurl'] = (new moodle_url('/user/profile.php', ['id' => $row['userid']]))->out(false);
+    // Each button says whom it acts on: three rows of "Disconnect" are otherwise the same to a screen reader.
+    $rows[$index]['revokeonelabel'] = get_string('adminconnections_revoke_one_named', $component, (object) [
+        'user' => $row['userfullname'], 'client' => $row['clientname'],
+    ]);
+    $rows[$index]['revokeuserlabel'] = get_string('adminconnections_revoke_user_named', $component, $row['userfullname']);
+    $rows[$index]['revokeclientlabel'] = get_string('adminconnections_revoke_client_named', $component, $row['clientname']);
 }
 
 echo $OUTPUT->header();

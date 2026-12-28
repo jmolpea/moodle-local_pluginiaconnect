@@ -70,6 +70,7 @@ final class connections {
      * @param int $limitfrom First row.
      * @param int $limitnum Number of rows; 0 for all.
      * @param int|null $now Time the connections must be active at; the current time when null.
+     * @param int|null $grantid Only this connection.
      * @return array[] Rows as {@see self::describe()} returns them.
      */
     public static function search(
@@ -77,10 +78,15 @@ final class connections {
         ?int $clientid,
         int $limitfrom = 0,
         int $limitnum = 0,
-        ?int $now = null
+        ?int $now = null,
+        ?int $grantid = null
     ): array {
         global $DB;
         [$where, $params] = self::where($userid, $clientid, $now);
+        if ($grantid) {
+            $where .= ' AND g.id = :grantid';
+            $params['grantid'] = $grantid;
+        }
         $names = \core_user\fields::for_name()->get_sql('u', false, 'user', '', false)->selects;
         $sql = "SELECT g.id, g.userid, g.clientid, g.profile, g.scopes, g.resource, g.actor, g.actorid, g.timecreated,
                        g.timelastused, g.timeabsoluteexpiry, c.name AS clientname, c.type AS clienttype,
@@ -95,6 +101,20 @@ final class connections {
             $rows[] = self::describe($record);
         }
         return $rows;
+    }
+
+    /**
+     * One active connection, for the page that asks an administrator to confirm its disconnection.
+     *
+     * @param int $grantid Grant id.
+     * @param int|null $now Time the connection must be active at; the current time when null.
+     * @return array|null Row as {@see self::describe()} returns it; null when it does not exist or is not active.
+     */
+    public static function get(int $grantid, ?int $now = null): ?array {
+        foreach (self::search(null, null, 0, 0, $now, $grantid) as $row) {
+            return $row;
+        }
+        return null;
     }
 
     /**

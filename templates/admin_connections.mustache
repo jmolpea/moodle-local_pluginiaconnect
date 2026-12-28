@@ -23,7 +23,7 @@
     * total - Text with the number of connections.
     * hasrows - Whether there is any row.
     * rows - List: id, userid, userfullname, userurl, clientid, clientname, clienthost, hasactor, actorlabel,
-      profilename, levelname, created, lastused.
+      profilename, levelname, created, lastused, revokeonelabel, revokeuserlabel, revokeclientlabel.
     * actionurl - URL the forms post to.
     * sesskey - Session key.
 
@@ -45,7 +45,10 @@
                 "profilename": "Teacher",
                 "levelname": "Read only",
                 "created": "24/11/26, 10:00",
-                "lastused": "Never"
+                "lastused": "Never",
+                "revokeonelabel": "Disconnect: Ana Teacher, Claude",
+                "revokeuserlabel": "All of this user: Ana Teacher",
+                "revokeclientlabel": "All of this application: Claude"
             }
         ],
         "actionurl": "https://example.com/local/pluginiaconnect/admin/connections.php",
@@ -58,6 +61,7 @@
     <p class="alert alert-info">{{#str}}adminconnections_none, local_pluginiaconnect{{/str}}</p>
     {{/hasrows}}
     {{#hasrows}}
+    <div class="table-responsive" role="region" tabindex="0" aria-label="{{#str}}adminconnections, local_pluginiaconnect{{/str}}">
     <table class="table generaltable" data-region="pc-adminconnections">
         <caption class="sr-only visually-hidden">{{#str}}adminconnections, local_pluginiaconnect{{/str}}</caption>
         <thead>
@@ -89,24 +93,25 @@
                         <input type="hidden" name="sesskey" value="{{sesskey}}">
                         <input type="hidden" name="action" value="revoke">
                         <input type="hidden" name="target" value="{{id}}">
-                        <button type="submit" class="btn btn-secondary btn-sm">{{#str}}adminconnections_revoke_one, local_pluginiaconnect{{/str}}</button>
+                        <button type="submit" class="btn btn-secondary btn-sm mb-1" aria-label="{{revokeonelabel}}">{{#str}}adminconnections_revoke_one, local_pluginiaconnect{{/str}}</button>
                     </form>
                     <form method="post" action="{{actionurl}}" class="d-inline">
                         <input type="hidden" name="sesskey" value="{{sesskey}}">
                         <input type="hidden" name="action" value="revokeuser">
                         <input type="hidden" name="target" value="{{userid}}">
-                        <button type="submit" class="btn btn-secondary btn-sm">{{#str}}adminconnections_revoke_user, local_pluginiaconnect{{/str}}</button>
+                        <button type="submit" class="btn btn-secondary btn-sm mb-1" aria-label="{{revokeuserlabel}}">{{#str}}adminconnections_revoke_user, local_pluginiaconnect{{/str}}</button>
                     </form>
                     <form method="post" action="{{actionurl}}" class="d-inline">
                         <input type="hidden" name="sesskey" value="{{sesskey}}">
                         <input type="hidden" name="action" value="revokeclient">
                         <input type="hidden" name="target" value="{{clientid}}">
-                        <button type="submit" class="btn btn-secondary btn-sm">{{#str}}adminconnections_revoke_client, local_pluginiaconnect{{/str}}</button>
+                        <button type="submit" class="btn btn-secondary btn-sm mb-1" aria-label="{{revokeclientlabel}}">{{#str}}adminconnections_revoke_client, local_pluginiaconnect{{/str}}</button>
                     </form>
                 </td>
             </tr>
             {{/rows}}
         </tbody>
     </table>
+    </div>
     {{/hasrows}}
 </div>

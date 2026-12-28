@@ -259,6 +259,57 @@ final class phase2_pages_test extends \advanced_testcase {
     }
 
     /**
+     * The page that asks an administrator to confirm reads one active connection with its names; a
+     * connection that was closed or is past its date is not found, so nothing is offered for it.
+     */
+    public function test_one_connection_for_the_confirmation(): void {
+        global $DB;
+        $ana = $this->getDataGenerator()->create_user(['firstname' => 'Ana', 'lastname' => 'Pérez']);
+        $client = integration_records::client();
+        $live = integration_records::grant($ana->id, $client);
+        $closed = integration_records::grant($ana->id, $client);
+        token_service::revoke_grant($closed, 'user');
+        $stale = integration_records::grant($ana->id, $client);
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time() - 10, ['id' => $stale]);
+
+        $row = connections::get($live);
+        $this->assertSame($live, $row['id']);
+        $this->assertSame('Ana Pérez', $row['userfullname']);
+        $this->assertSame('Test assistant', $row['clientname']);
+        $this->assertNull(connections::get($closed));
+        $this->assertNull(connections::get($stale));
+        $this->assertNull(connections::get(987654));
+        $this->assertNull(connections::get($live, time() + 365 * DAYSECS));
+    }
+
+    /**
+     * "Actions by profile" says, under each heading, how many actions the section has and how many are in
+     * use, and keeps every cell of both sections in the form.
+     */
+    public function test_tools_form_counts_each_section(): void {
+        global $PAGE;
+        $this->setAdminUser();
+        $PAGE->set_url('/local/pluginiaconnect/admin/tools.php');
+        $rows = tools_matrix::rows();
+        $url = new \moodle_url('/local/pluginiaconnect/admin/tools.php');
+        $form = new \local_pluginiaconnect\form\tools_form($url, ['rows' => $rows]);
+        $html = $form->render();
+        foreach ([false, true] as $write) {
+            $section = array_filter($rows, static fn(array $row): bool => $row['write'] === $write);
+            $this->assertNotEmpty($section);
+            $this->assertStringContainsString(get_string('tools_section_count', 'local_pluginiaconnect', (object) [
+                'total' => count($section),
+                'on' => count(array_filter($section, static fn(array $row): bool => in_array(true, $row['cells'], true))),
+            ]), $html);
+        }
+        $cells = 0;
+        foreach ($rows as $row) {
+            $cells += count($row['cells']);
+        }
+        $this->assertSame($cells, preg_match_all('/<input[^>]*type="checkbox"[^>]*name="cell_[a-z0-9_]+"/', $html));
+    }
+
+    /**
      * Administrator list: filters, paging and the three ways of revoking.
      */
     public function test_admin_connections(): void {
