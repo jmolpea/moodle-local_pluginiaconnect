@@ -126,6 +126,15 @@ if ($hassiteconfig) {
         $checkbox('allowmanagerprofile', $policychanged);
         $checkbox('allowadminprofile', $policychanged);
         $list('adminprofileusers', setting_list::KIND_IDS, $policychanged);
+        // The widest combination of this page, said where it is decided: the profile allowed and the list
+        // empty lets every site administrator connect with it. It describes what is saved, not what is typed.
+        if (config::bool('allowadminprofile') && !config::ids('adminprofileusers')) {
+            $page->add(new admin_setting_heading(
+                $component . '/adminprofileopen',
+                '',
+                html_writer::div($str('setting_adminprofileusers_open'), 'alert alert-warning')
+            ));
+        }
         $list('excludedcohorts', setting_list::KIND_IDS, $policychanged);
 
         // Scope.

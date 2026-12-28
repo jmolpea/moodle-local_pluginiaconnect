@@ -52,6 +52,11 @@ class tools_form extends \moodleform {
                 $mform->addElement('static', $heading . '_empty', '', get_string('tools_section_empty', $component));
                 continue;
             }
+            // How much there is below, and how much of it is in use, before a list of dozens of rows.
+            $mform->addElement('static', $heading . '_count', '', get_string('tools_section_count', $component, (object) [
+                'total' => count($section),
+                'on' => count(array_filter($section, static fn(array $row): bool => in_array(true, $row['cells'], true))),
+            ]));
             foreach ($section as $row) {
                 $this->add_tool($row);
             }

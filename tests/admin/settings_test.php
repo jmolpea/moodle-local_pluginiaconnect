@@ -255,4 +255,46 @@ final class settings_test extends \advanced_testcase {
         }
         $this->assertNotNull($root->locate('local_pluginiaconnect_health'));
     }
+
+    /**
+     * The settings page warns, next to the list, while the administrator profile is allowed for every site
+     * administrator (the profile on and the list empty), and only then.
+     */
+    public function test_settings_page_warns_while_every_administrator_may_use_the_admin_profile(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->libdir . '/adminlib.php');
+        $warned = static function (): bool {
+            $page = admin_get_root(true, true)->locate('local_pluginiaconnect');
+            $names = [];
+            $heading = null;
+            foreach ($page->settings as $setting) {
+                $names[] = $setting->name;
+                if ($setting->name === 'adminprofileopen') {
+                    $heading = $setting;
+                }
+            }
+            if ($heading === null) {
+                return false;
+            }
+            // It comes right after the list it talks about, and carries the text.
+            $warning = array_search('adminprofileopen', $names, true);
+            \PHPUnit\Framework\Assert::assertSame('adminprofileusers', $names[$warning - 1]);
+            \PHPUnit\Framework\Assert::assertStringContainsString(
+                get_string('setting_adminprofileusers_open', 'local_pluginiaconnect'),
+                $heading->description
+            );
+            return true;
+        };
+
+        $this->assertFalse($warned(), 'Factory state: the profile is off');
+        set_config('allowadminprofile', 1, 'local_pluginiaconnect');
+        $this->assertTrue($warned());
+        set_config('adminprofileusers', (string) get_admin()->id, 'local_pluginiaconnect');
+        $this->assertFalse($warned(), 'A list limits it');
+        set_config('adminprofileusers', '', 'local_pluginiaconnect');
+        set_config('allowadminprofile', 0, 'local_pluginiaconnect');
+        $this->assertFalse($warned());
+    }
 }

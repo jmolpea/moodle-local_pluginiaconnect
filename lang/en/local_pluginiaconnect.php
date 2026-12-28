@@ -496,6 +496,7 @@ $string['setting_actorpolicy_copilotcowork'] = 'Microsoft 365 Copilot Cowork';
 $string['setting_actorpolicy_copilotcowork_desc'] = 'What connections from Copilot Cowork may do. This assistant can run scheduled tasks with nobody watching, so a change is never applied directly: it waits until the user approves it on a page of this site. You can limit it to reading, or refuse it.';
 $string['setting_adminprofileusers'] = 'Administrators allowed to use the administrator profile';
 $string['setting_adminprofileusers_desc'] = 'User IDs, one per line. Leave empty to allow every site administrator, if the administrator profile is allowed.';
+$string['setting_adminprofileusers_open'] = 'As saved now, the administrator profile is allowed and the list of administrators is empty: every site administrator can connect an assistant with the administrator profile. To limit it, write above the user IDs of the administrators who may use it, one per line.';
 $string['setting_advertisedscopes'] = 'Permissions an assistant asks for when it connects';
 $string['setting_advertisedscopes_desc'] = 'What an assistant such as Claude asks for when a user connects it to this site. Most assistants ask once and never ask for more later.
 <ul><li><strong>Everything switched on in this site</strong>: it asks for every kind of access that has at least one action switched on, on the "Actions by profile" page, for a profile allowed on this site. While read-only mode is on, it never asks for changes. This is what lets teachers, managers and administrators use their own actions and make changes from the assistant.</li>
@@ -592,6 +593,7 @@ $string['tools_details'] = '{$a->name} · {$a->kind} · permission group: {$a->s
 $string['tools_intro'] = 'Choose which actions each profile may use. Switching an action off removes it for every connection at once. Each call is still checked against the permissions the user has on this site. For actions that change something you can ask for a stricter extra step, never a weaker one than the action requires.';
 $string['tools_nocapabilities'] = 'the ones of the underlying feature';
 $string['tools_saved'] = 'Changes saved: {$a}.';
+$string['tools_section_count'] = 'Actions in this section: {$a->total}. Switched on for at least one profile: {$a->on}.';
 $string['tools_section_empty'] = 'This version has no action of this kind.';
 $string['tools_section_read'] = 'Actions that read';
 $string['tools_section_write'] = 'Actions that change something';
