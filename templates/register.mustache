@@ -53,14 +53,14 @@
 }}
 <div class="local-pluginiaconnect-register">
     <p>{{intro}}</p>
-    <dl class="row">
+    <dl class="row g-0 no-gutters">
         <dt class="col-sm-3">{{#str}}register_gateway, local_pluginiaconnect{{/str}}</dt>
-        <dd class="col-sm-9">{{gateway}}</dd>
+        <dd class="col-sm-9 text-break">{{gateway}}</dd>
         <dt class="col-sm-3">{{#str}}register_state, local_pluginiaconnect{{/str}}</dt>
         <dd class="col-sm-9" data-region="pc-register-state">{{statetext}}</dd>
         {{#siteid}}
         <dt class="col-sm-3">{{#str}}register_siteid, local_pluginiaconnect{{/str}}</dt>
-        <dd class="col-sm-9">{{siteid}}</dd>
+        <dd class="col-sm-9 text-break">{{siteid}}</dd>
         {{/siteid}}
         {{#registeredon}}
         <dt class="col-sm-3">{{#str}}register_registeredon, local_pluginiaconnect{{/str}}</dt>
@@ -109,7 +109,7 @@
             {{#data}}
             <tr>
                 <th scope="row">{{name}}</th>
-                <td>{{value}}</td>
+                <td class="text-break">{{value}}</td>
             </tr>
             {{/data}}
         </tbody>

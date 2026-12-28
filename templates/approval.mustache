@@ -47,17 +47,17 @@
     <div class="card mb-3">
         <div class="card-body">
             <h3 class="h5 card-title">{{#str}}approval_summary, local_pluginiaconnect{{/str}}</h3>
-            <p class="card-text" data-region="pc-approval-summary" style="white-space: pre-line;">{{summary}}</p>
+            <p class="card-text text-break" data-region="pc-approval-summary" style="white-space: pre-line;">{{summary}}</p>
         </div>
     </div>
-    <dl class="row">
-        <dt class="col-sm-3">{{#str}}approval_tool, local_pluginiaconnect{{/str}}</dt>
-        <dd class="col-sm-9">{{tool}}</dd>
+    <dl class="row g-0 no-gutters">
         <dt class="col-sm-3">{{#str}}approval_requester, local_pluginiaconnect{{/str}}</dt>
-        <dd class="col-sm-9">{{requester}}</dd>
+        <dd class="col-sm-9 text-break">{{requester}}</dd>
+        <dt class="col-sm-3">{{#str}}approval_expires, local_pluginiaconnect{{/str}}</dt>
+        <dd class="col-sm-9" data-region="pc-approval-expires">{{expires}}</dd>
+        <dt class="col-sm-3">{{#str}}approval_tool, local_pluginiaconnect{{/str}}</dt>
+        <dd class="col-sm-9 text-break">{{tool}}</dd>
         <dt class="col-sm-3">{{#str}}approval_requested, local_pluginiaconnect{{/str}}</dt>
         <dd class="col-sm-9">{{requested}}</dd>
-        <dt class="col-sm-3">{{#str}}approval_expires, local_pluginiaconnect{{/str}}</dt>
-        <dd class="col-sm-9">{{expires}}</dd>
     </dl>
 </div>

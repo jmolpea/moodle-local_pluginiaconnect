@@ -103,7 +103,7 @@
 
     <dl class="row">
         <dt class="col-sm-4">{{#str}}consent_requester, local_pluginiaconnect{{/str}}</dt>
-        <dd class="col-sm-8">
+        <dd class="col-sm-8 text-break">
             {{#isgateway}}
                 {{requester}}
             {{/isgateway}}
@@ -111,10 +111,10 @@
         </dd>
         {{#clienthost}}
             <dt class="col-sm-4">{{#str}}consent_clienthost, local_pluginiaconnect{{/str}}</dt>
-            <dd class="col-sm-8">{{clienthost}}</dd>
+            <dd class="col-sm-8 text-break">{{clienthost}}</dd>
         {{/clienthost}}
         <dt class="col-sm-4">{{#str}}consent_redirecthost, local_pluginiaconnect{{/str}}</dt>
-        <dd class="col-sm-8">{{redirecthost}}</dd>
+        <dd class="col-sm-8 text-break">{{redirecthost}}</dd>
     </dl>
 
     {{#isloopback}}
@@ -190,10 +190,10 @@
             <p>{{sitenotice}}</p>
         {{/hassitenotice}}
         {{#privacyurl}}
-            <p><a href="{{privacyurl}}" target="_blank" rel="noopener noreferrer">{{#str}}consent_privacy, local_pluginiaconnect{{/str}}</a></p>
+            <p><a href="{{privacyurl}}" target="_blank" rel="noopener noreferrer">{{#str}}consent_privacy, local_pluginiaconnect{{/str}} {{#str}}opensinnewtab, local_pluginiaconnect{{/str}}</a></p>
         {{/privacyurl}}
         {{#connectionsurl}}
-            <p><a href="{{connectionsurl}}" target="_blank" rel="noopener noreferrer">{{#str}}consent_connections, local_pluginiaconnect{{/str}}</a></p>
+            <p><a href="{{connectionsurl}}" target="_blank" rel="noopener noreferrer">{{#str}}consent_connections, local_pluginiaconnect{{/str}} {{#str}}opensinnewtab, local_pluginiaconnect{{/str}}</a></p>
         {{/connectionsurl}}
 
         <button type="submit" name="decision" value="allow" class="btn btn-primary">{{#str}}consent_allow, local_pluginiaconnect{{/str}}</button>

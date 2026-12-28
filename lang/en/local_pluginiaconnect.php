@@ -333,6 +333,7 @@ $string['myconnections_revoke'] = 'Disconnect';
 $string['myconnections_revoke_confirm'] = 'Disconnect {$a}? It loses access to your account at once. To use it again you will have to connect it again.';
 $string['myconnections_revoke_named'] = 'Disconnect {$a}';
 $string['myconnections_revoked'] = 'The assistant was disconnected.';
+$string['opensinnewtab'] = '(opens in a new tab)';
 $string['pluginiaconnect:connect'] = 'Connect an AI assistant to the own account';
 $string['pluginiaconnect:manageconnections'] = 'Revoke AI assistant connections of other users';
 $string['pluginiaconnect:usemanagerprofile'] = 'Use the manager profile in AI assistant connections';

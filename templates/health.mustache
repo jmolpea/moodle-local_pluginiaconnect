@@ -49,6 +49,7 @@
 <div class="local-pluginiaconnect-health">
     <p>{{intro}}</p>
     <table class="table generaltable">
+        <caption class="sr-only visually-hidden">{{#str}}health, local_pluginiaconnect{{/str}}</caption>
         <thead>
             <tr>
                 <th scope="col">{{#str}}health_col_check, local_pluginiaconnect{{/str}}</th>
@@ -62,9 +63,9 @@
                 <th scope="row">{{name}}</th>
                 <td><span class="{{badgeclass}}">{{statuslabel}}</span></td>
                 <td>
-                    <div>{{message}}</div>
+                    <div class="text-break">{{message}}</div>
                     {{#hasremedy}}
-                    <div class="small text-muted">{{remedy}}</div>
+                    <div class="small text-muted text-break">{{remedy}}</div>
                     {{/hasremedy}}
                 </td>
             </tr>
