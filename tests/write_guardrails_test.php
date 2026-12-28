@@ -476,6 +476,31 @@ final class write_guardrails_test extends \advanced_testcase {
     }
 
     /**
+     * The changes that wait for the user are listed with the one that expires first at the top, whenever
+     * each was asked for, and the ones with the same expiry in the order they were made.
+     */
+    public function test_pending_approvals_are_listed_by_expiry(): void {
+        global $DB;
+        $first = $this->request_approval(['value' => 'a']);
+        $second = $this->request_approval(['value' => 'b']);
+        $third = $this->request_approval(['value' => 'c']);
+        $fourth = $this->request_approval(['value' => 'd']);
+        $now = time();
+        // The oldest request is the last to expire; the newest two expire together, before it.
+        $times = [[$first, 300, 800], [$second, 200, 100], [$third, 50, 400], [$fourth, 100, 400]];
+        foreach ($times as [$action, $age, $left]) {
+            $DB->update_record(action_store::TABLE, (object) [
+                'id' => $action->id,
+                'timecreated' => $now - $age,
+                'timeexpires' => $now + $left,
+            ]);
+        }
+
+        $listed = array_map('intval', array_column(approval_service::pending_for_user((int) $this->teacher->id), 'id'));
+        $this->assertSame([(int) $second->id, (int) $third->id, (int) $fourth->id, (int) $first->id], $listed);
+    }
+
+    /**
      * Nobody else can approve: another user, a guest, or somebody signed in as the owner.
      */
     public function test_only_the_owner_approves_with_their_own_session(): void {

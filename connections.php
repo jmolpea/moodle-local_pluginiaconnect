@@ -93,6 +93,7 @@ $calls = report::recent_for_user((int) $USER->id);
 $pending = [];
 foreach (approval_service::pending_for_user((int) $USER->id) as $action) {
     $pending[] = [
+        'id' => (int) $action->id,
         'tool' => (string) $action->tool,
         'summary' => (string) $action->summary,
         'expires' => userdate((int) $action->timeexpires, get_string('strftimedatetimeshort', 'langconfig')),

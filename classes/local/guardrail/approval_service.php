@@ -86,7 +86,8 @@ final class approval_service {
     }
 
     /**
-     * Approval requests of a user that still wait, newest first.
+     * Approval requests of a user that still wait, the one that expires first at the top: it is the
+     * one the user has least time to decide on. Requests with the same expiry keep the order they were made in.
      *
      * @param int $userid User id.
      * @return \stdClass[]
@@ -97,7 +98,7 @@ final class approval_service {
             action_store::TABLE,
             'userid = :userid AND mode = :mode AND status = :pending AND timeexpires >= :now',
             ['userid' => $userid, 'mode' => action_store::MODE_APPROVAL, 'pending' => 'pending', 'now' => time()],
-            'timecreated DESC'
+            'timeexpires ASC, id ASC'
         ));
     }
 

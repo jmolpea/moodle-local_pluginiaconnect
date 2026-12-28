@@ -26,7 +26,7 @@
     * actionurl - URL the revoke forms post to.
     * sesskey - Session key.
     * haspending - Whether any change waits for the user's approval.
-    * pending - List: tool, summary, expires, url.
+    * pending - List, the one that expires first at the top: id, tool, summary, expires, url.
     * hascalls - Whether there is any call.
     * calls - List: time, tool, course, outcome, reason.
     * callstitle - Heading of the list of calls.
@@ -56,7 +56,7 @@
         "sesskey": "abc",
         "haspending": true,
         "pending": [
-            {"tool": "set_activity_visibility", "summary": "Hide 'Unit 3 test' (Course: Statistics I).", "expires": "24/11/26, 10:15", "url": "https://example.com/local/pluginiaconnect/approve.php?id=4"}
+            {"id": 4, "tool": "set_activity_visibility", "summary": "Hide 'Unit 3 test' (Course: Statistics I).", "expires": "24/11/26, 10:15", "url": "https://example.com/local/pluginiaconnect/approve.php?id=4"}
         ],
         "hascalls": true,
         "calls": [
@@ -68,11 +68,26 @@
 <div class="local-pluginiaconnect-connections">
     <p>{{intro}}</p>
 
+    {{#haspending}}
+    <h3 class="h4">{{#str}}myconnections_pending, local_pluginiaconnect{{/str}}</h3>
+    <ul class="list-unstyled" data-region="pc-pending">
+        {{#pending}}
+        <li class="card border-warning mb-2">
+            <div class="card-body py-2">
+                <div id="pc-pending-summary-{{id}}" class="text-break">{{summary}}</div>
+                <div class="small text-muted">{{tool}} &middot; {{#str}}myconnections_pending_expires, local_pluginiaconnect, {{expires}}{{/str}}</div>
+                <a class="btn btn-primary btn-sm mt-2" href="{{url}}" aria-describedby="pc-pending-summary-{{id}}">{{#str}}myconnections_pending_review, local_pluginiaconnect{{/str}}</a>
+            </div>
+        </li>
+        {{/pending}}
+    </ul>
+    {{/haspending}}
     <h3 class="h4">{{#str}}myconnections_active, local_pluginiaconnect{{/str}}</h3>
     {{^hasconnections}}
     <p class="alert alert-info">{{#str}}myconnections_none, local_pluginiaconnect{{/str}}</p>
     {{/hasconnections}}
     {{#hasconnections}}
+    <div class="table-responsive" role="region" tabindex="0" aria-label="{{#str}}myconnections_active, local_pluginiaconnect{{/str}}">
     <table class="table generaltable" data-region="pc-connections">
         <caption class="sr-only visually-hidden">{{#str}}myconnections_active, local_pluginiaconnect{{/str}}</caption>
         <thead>
@@ -113,25 +128,15 @@
             {{/connections}}
         </tbody>
     </table>
+    </div>
     {{/hasconnections}}
 
-    {{#haspending}}
-    <h3 class="h4">{{#str}}myconnections_pending, local_pluginiaconnect{{/str}}</h3>
-    <ul class="list-unstyled" data-region="pc-pending">
-        {{#pending}}
-        <li class="alert alert-warning">
-            <div>{{summary}}</div>
-            <div class="small">{{tool}} &middot; {{#str}}myconnections_pending_expires, local_pluginiaconnect, {{expires}}{{/str}}</div>
-            <a class="btn btn-primary btn-sm mt-2" href="{{url}}">{{#str}}myconnections_pending_review, local_pluginiaconnect{{/str}}</a>
-        </li>
-        {{/pending}}
-    </ul>
-    {{/haspending}}
     <h3 class="h4">{{callstitle}}</h3>
     {{^hascalls}}
     <p class="alert alert-info">{{#str}}myconnections_nocalls, local_pluginiaconnect{{/str}}</p>
     {{/hascalls}}
     {{#hascalls}}
+    <div class="table-responsive" role="region" tabindex="0" aria-label="{{callstitle}}">
     <table class="table generaltable" data-region="pc-calls">
         <caption class="sr-only visually-hidden">{{callstitle}}</caption>
         <thead>
@@ -153,5 +158,6 @@
             {{/calls}}
         </tbody>
     </table>
+    </div>
     {{/hascalls}}
 </div>
