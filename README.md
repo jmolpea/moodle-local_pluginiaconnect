@@ -4,7 +4,7 @@ Pluginia Connect lets a user connect an AI assistant (such as Claude, ChatGPT or
 Copilot Cowork) to their own account on a site running Moodle™ LMS, through the Model Context
 Protocol (MCP) and OAuth 2.1.
 
-**Status: alpha (0.2.0). Not for production sites.** See "Status of this alpha".
+**Status: alpha (0.5.1-dev). Not for production sites.** See "Status of this alpha".
 
 ## What it does
 
@@ -35,9 +35,17 @@ No action that changes something is applied the first time it is called.
 - Changes requested through an assistant that can run without a person present (Microsoft 365 Copilot
   Cowork) always need approval, whatever the action.
 - A pending change expires after 15 minutes. A connection can hold five pending changes at most.
-- No action deletes anything: the most an assistant can do is hide an activity or suspend an enrolment or
-  an account, and each of those can be undone. Every action runs, and is recorded, as the connected user;
-  none can act in the name of somebody else.
+- On the standard and the extended connections no action deletes anything: the most an assistant can do
+  there is hide an activity or suspend an enrolment or an account, and each of those can be undone.
+- One action deletes, and only on the course-building connection (and on the complete connection, which
+  serves it too): "Delete built item". It always needs approval on the site, and it only removes a section,
+  an activity or an enrolment method that the connector itself created in that course and that holds no
+  data of students (submissions, attempts, posts, answers, grades or completion). It never removes a
+  course, a user or a grade, nor the general section, nor an enrolment method with people enrolled. A
+  deleted activity goes to the recycle bin of the course only when the site has the recycle bin on; with
+  it off, it cannot be restored, and the approval page says so. Like every action that changes something,
+  it is switched off until the administrator switches it on.
+- Every action runs, and is recorded, as the connected user; none can act in the name of somebody else.
 
 ## Requirements
 
@@ -96,19 +104,40 @@ The plugin itself contains no licence check.
 ## Privacy
 
 The plugin implements the Moodle Privacy API: it declares the data it stores (connections, token
-hashes, the audit record, pending changes) and the external destinations above, and supports
-export and deletion. Tokens are stored only as SHA-256 hashes. The audit record never contains
-the details of a request or the information returned. Retention is configurable (180 days by
-default).
+hashes, the audit record, pending changes, the record of what the connector built in courses) and
+the external destinations above, and supports export and deletion. Tokens are stored only as
+SHA-256 hashes and are never exported. The audit record never contains the details of a request or
+the information returned. Retention is configurable (180 days by default).
+
+A connection is identified to the assistant, and to the gateway when it is used, by a pseudonymous
+identifier that is not the user ID. That is about the identity of the connection only. The answers
+to what the user asks for carry what the action returns, which can include the user's own name and
+personal data of other people the user is allowed to see on the site.
+
+The export of a user tells apart the dates of a connection and the dates of each of its tokens: when
+the connection was created, last used and closed, and the date it ends by itself; and, for each
+token still on record, when it was issued, when it expires, when it was last used, when it was
+exchanged for a new one and when it was cancelled. A date that never happened is exported empty.
 
 ## Status of this alpha
 
-This alpha contains sign-in and consent, tokens, the MCP endpoint, the permission engine, the
-audit record, the 46 actions of the catalogue (35 that read and 11 that change something, listed in
-[CHANGES.md](CHANGES.md)), two-step confirmation and approval of changes on the site, the
-"My AI connections" page, the administrator pages (connections, audit report, actions by profile,
-diagnostics) and registration with the Pluginia Connect gateway. Nothing of the catalogue is
-missing.
+This alpha contains sign-in and consent, tokens, the permission engine, the audit record, two-step
+confirmation and approval of changes on the site, the "My AI connections" page, the administrator
+pages (connections, audit report, actions by profile, diagnostics), registration with the Pluginia
+Connect gateway and four connection addresses, each with its own catalogue of actions
+(`catalog/tools.json`, 150 in all: 101 that read, 16 that change something with two-step
+confirmation and 33 that change something with approval on the site):
+
+| Connection | Address | Actions | Read | Confirmation | Approval |
+|---|---|---|---|---|---|
+| Standard | `mcp.php` | 68, plus the ones of Pluginia plugins | 56 | 10 | 2 |
+| Extended | `mcp_extended.php` | 68 | 41 | 0 | 27 |
+| Course building | `mcp_build.php` | 14 | 4 | 6 | 4 |
+| Complete | `mcp_full.php` | The three above together | | | |
+
+What a user is actually offered depends on the profiles the site allows, the actions the
+administrator switched on, the areas the user ticked and the user's own capabilities. The site can
+also raise any action from confirmation to approval.
 
 What has been checked so far, all of it on development sites (see [CHANGES.md](CHANGES.md)):
 

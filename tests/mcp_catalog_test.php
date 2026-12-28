@@ -242,6 +242,47 @@ final class mcp_catalog_test extends \advanced_testcase {
     }
 
     /**
+     * The README describes the catalogue that is shipped (audit PC-03): the number of actions of each
+     * connection, by how they are applied, is the one of catalog/tools.json, and it no longer says that
+     * no action deletes anything, because "Delete built item" does, with approval.
+     */
+    public function test_readme_describes_the_shipped_catalogue(): void {
+        global $CFG;
+        $readme = file_get_contents($CFG->dirroot . '/local/pluginiaconnect/README.md');
+        $catalog = json_decode(file_get_contents($CFG->dirroot . '/local/pluginiaconnect/catalog/tools.json'), true);
+        $counts = [];
+        foreach ($catalog['tools'] as $entry) {
+            $endpoint = $entry['x-pluginia']['endpoint'] ?? 'standard';
+            $counts[$endpoint][$entry['x-pluginia']['approval']] = ($counts[$endpoint][$entry['x-pluginia']['approval']] ?? 0) + 1;
+        }
+        $rows = ['standard' => 'Standard', 'extended' => 'Extended', 'build' => 'Course building'];
+        $this->assertEqualsCanonicalizing(array_keys($rows), array_keys($counts));
+        $totals = ['none' => 0, 'confirm' => 0, 'approval' => 0];
+        foreach ($rows as $endpoint => $label) {
+            $c = $counts[$endpoint] + ['none' => 0, 'confirm' => 0, 'approval' => 0];
+            $pattern = '/^\| ' . $label . ' \| \x60[a-z_.]+\x60 \| ' . array_sum($c) . '\b[^|]*\| '
+                . $c['none'] . ' \| ' . $c['confirm'] . ' \| ' . $c['approval'] . ' \|$/m';
+            $this->assertMatchesRegularExpression($pattern, $readme, $label);
+            foreach ($totals as $mode => $unused) {
+                $totals[$mode] += $c[$mode];
+            }
+        }
+        $this->assertStringContainsString(
+            array_sum($totals) . ' in all: ' . $totals['none'] . ' that read, ' . $totals['confirm'] . ' that change',
+            $readme
+        );
+        $this->assertStringContainsString($totals['approval'] . ' that change something with approval', $readme);
+
+        $this->assertStringNotContainsString('No action deletes anything', $readme);
+        $this->assertStringContainsString('"Delete built item"', $readme);
+        $this->assertArrayHasKey('delete_built_item', tool_registry::base());
+        $this->assertSame(
+            'approval',
+            array_column($catalog['tools'], 'x-pluginia', 'name')['delete_built_item']['approval']
+        );
+    }
+
+    /**
      * Permanent rule: every action runs as the connected user. No tool that changes something takes
      * an argument that names an author, a sender or somebody to act for.
      */
