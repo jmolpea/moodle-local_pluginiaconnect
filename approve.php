@@ -123,8 +123,11 @@ if ($data = $form->get_data()) {
         }
         if ($outcome === 'changed') {
             // The data moved between showing and approving: show the current summary and ask again.
+            // The form shown now must carry the hash of the summary now on screen. A form that was just
+            // submitted keeps the values it received, so without "fresh" it would send the old hash again
+            // and the user could never approve what they are looking at.
             $changed = true;
-            $form = new approval_form($url, ['id' => $id, 'summaryhash' => $summaryhash]);
+            $form = new approval_form($url, ['id' => $id, 'summaryhash' => $summaryhash, 'fresh' => true]);
         } else {
             $text = $outcome === 'failed'
                 ? get_string('approval_state_failed', $component) . ' ' . s($message)

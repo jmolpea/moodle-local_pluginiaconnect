@@ -28,6 +28,11 @@ require_once($CFG->libdir . '/formslib.php');
  * user is looking at, so that what is approved is exactly what was shown. Moodle
  * forms add and check the session key.
  *
+ * Custom data: "id", "summaryhash" and, optionally, "fresh". A form that reads a submission takes the
+ * hash the browser sent: that is the summary the user saw. A form shown again in the same request, after
+ * the summary changed, is created with "fresh" so that it carries the hash of the summary now on
+ * screen instead of repeating the one just received.
+ *
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -44,6 +49,9 @@ class approval_form extends \moodleform {
         $mform->setType('id', PARAM_INT);
         $mform->addElement('hidden', 'summaryhash', $this->_customdata['summaryhash']);
         $mform->setType('summaryhash', PARAM_ALPHANUM);
+        if (!empty($this->_customdata['fresh'])) {
+            $mform->setConstant('summaryhash', $this->_customdata['summaryhash']);
+        }
 
         $buttons = [
             $mform->createElement('submit', 'approve', get_string('approval_approve', 'local_pluginiaconnect')),
