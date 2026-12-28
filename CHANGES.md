@@ -1,5 +1,55 @@
 # Changes
 
+## 0.5.1-dev (unreleased)
+
+Alpha. Not for production sites. Corrections after the internal audit of 22-12-2026. No table, setting,
+permission, action or stored value changes; nothing has to be done after updating.
+
+### Privacy
+
+- The export of a user's data now tells apart the dates of a connection and the dates of each of its tokens.
+  A connection gains the date it ends by itself (it used to be missing, although "My AI connections" shows it)
+  and the address of the connection it was made for. Each token still on record gains when it was exchanged for
+  a new one and when it was cancelled, next to when it was issued, when it expires and when it was last used. A
+  date that never happened is exported empty, never as 1970. Token hashes, codes and the encrypted pair of the
+  retry window are still never exported. The fields that already existed keep their names.
+- The export also includes the approvals of a connection that are still on record (they last a minute and are
+  removed within hours), without the code or the proof sent by the application, and each call names the
+  application that made it and how long it took. These rows were declared and deleted, but not exported.
+- The export reads the tokens and the applications of all the connections in two queries instead of two per
+  connection.
+- The description of the gateway and of the assistant in the privacy registry, the consent page and the README
+  no longer read as if nothing that names the user ever reached them. The pseudonymous identifier identifies the
+  connection; the answers carry what the action returns, which can include the user's name ("Get connection
+  info" returns it) and personal data of other people the user may see. The consent page says so, with the
+  provider and, when it is used, the gateway, before the first choice of the form instead of after the lists
+  of actions.
+
+### Connections
+
+- A connection past the date it ends by itself is no longer shown as active while the hourly clean-up task
+  has not marked it yet (or for ever, on a site whose cron does not run). "My AI connections", the total, the
+  rows and the filter of applications of the administrator's list, and the link in the user's preferences when
+  the connector is off, now apply the rule every call of an assistant is checked with. The assistant could not
+  use such a connection before either: only the pages were wrong. Reading never changes a row.
+- "All of this user" and "All of this application" report the number of active connections they closed.
+- A pending change can no longer be approved at the very second its connection ends (it was accepted for one
+  second more than a call of the assistant).
+
+### Approval of changes
+
+- When the situation on the site changed between showing a change and approving it, the page showed the new
+  description and asked again, but the form sent the old one again: every further "Approve" got the same
+  warning, and the change could only be approved by opening the page again. The form shown after the warning
+  now stands for the description on screen. What the server compares is still what the browser sent.
+
+### Documentation
+
+- The README described version 0.2.0: 46 actions and "no action deletes anything". It now gives the four
+  connections with the number of actions of each (150 in the catalogue: 101 that read, 16 with two-step
+  confirmation and 33 with approval) and says what "Delete built item" may delete, with approval, and when
+  the recycle bin applies. A test keeps those figures equal to `catalog/tools.json`.
+
 ## 0.5.0-dev (unreleased)
 
 Alpha. Not for production sites. Amendment 4 of the specification: building a course from an instructional
