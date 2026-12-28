@@ -43,6 +43,24 @@ permission, action or stored value changes; nothing has to be done after updatin
   warning, and the change could only be approved by opening the page again. The form shown after the warning
   now stands for the description on screen. What the server compares is still what the browser sent.
 
+### Screens
+
+- "My AI connections" shows the changes waiting for approval first, the one that expires soonest at the top
+  (they were below the list of assistants, newest first). Nothing is approved from the list.
+- The approval page gives who asked for the change and when the request expires right below the description,
+  before the name of the action. The buttons and the texts are the same.
+- The administrator's list of connections names what will be disconnected (the user or the application, and
+  the number of active connections) before doing it. If that number changed while the administrator was
+  deciding, nothing is disconnected and the question is asked again; if nothing active is left, the page says
+  so. Each button of a row carries the user and the application in its accessible name.
+- The settings page warns, below the list of administrators, while the administrator profile is allowed and
+  the list is empty: every site administrator may then connect with it. It describes what is saved.
+- "Actions by profile" says, under each of its two titles, how many actions the section has and how many are
+  switched on for at least one profile.
+- The wide tables ("My AI connections", the administrator's list and the audit report) scroll sideways inside
+  a named region that takes the keyboard focus; long names and addresses wrap instead of widening the page.
+  The diagnostics table has a caption for screen readers, and links that open a new tab say so.
+
 ### Documentation
 
 - The README described version 0.2.0: 46 actions and "no action deletes anything". It now gives the four
