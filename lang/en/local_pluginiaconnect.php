@@ -429,6 +429,7 @@ $string['privacy:metadata:token:tokenhash'] = 'A one-way hash of the token. The 
 $string['privacy:metadata:token:type'] = 'Whether it is an access token or a renewal token.';
 $string['privacy:path:actions'] = 'Requested changes';
 $string['privacy:path:audit'] = 'Actions taken by assistants';
+$string['privacy:path:authcodes'] = 'Connection approvals still on record';
 $string['privacy:path:built'] = 'Course items created through an assistant';
 $string['privacy:path:connections'] = 'AI assistant connections';
 $string['privacy:path:repeats'] = 'Stored answers of repeated changes';

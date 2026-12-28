@@ -151,34 +151,63 @@ class provider implements
         $context = \context_system::instance();
         $root = get_string('pluginname', 'local_pluginiaconnect');
 
-        $connections = [];
-        $grants = $DB->get_records('local_pluginiaconnect_grant', ['userid' => $userid], 'timecreated ASC');
-        foreach ($grants as $grant) {
-            $client = $DB->get_record('local_pluginiaconnect_client', ['id' => $grant->clientid], 'id, name, type');
-            $tokens = [];
-            $records = $DB->get_records('local_pluginiaconnect_token', ['grantid' => $grant->id], 'timecreated ASC');
+        $grants = $DB->get_records('local_pluginiaconnect_grant', ['userid' => $userid], 'timecreated ASC, id ASC');
+        $codes = $DB->get_records('local_pluginiaconnect_authcode', ['userid' => $userid], 'timecreated ASC, id ASC');
+        $calls = $DB->get_records('local_pluginiaconnect_audit', ['userid' => $userid], 'timecreated ASC, id ASC');
+
+        // Names of the applications, read once, and the tokens of every connection in one query.
+        $clientids = array_merge(
+            array_column($grants, 'clientid'),
+            array_column($codes, 'clientid'),
+            array_column($calls, 'clientid')
+        );
+        $clients = $clientids
+            ? $DB->get_records_list('local_pluginiaconnect_client', 'id', array_unique($clientids), '', 'id, name, type')
+            : [];
+        $tokens = [];
+        if ($grants) {
+            [$insql, $inparams] = $DB->get_in_or_equal(array_keys($grants), SQL_PARAMS_NAMED);
+            $records = $DB->get_records_select(
+                'local_pluginiaconnect_token',
+                "grantid $insql",
+                $inparams,
+                'timecreated ASC, id ASC'
+            );
             foreach ($records as $token) {
-                // Token hashes are secrets of the connection and are not exported.
-                $tokens[] = (object) [
+                // Token hashes and the encrypted pair of the retry window are secrets and are not exported.
+                // The four dates say different things and are all given, empty when the event never happened:
+                // a token expires on its own, is exchanged for a new one (renewal tokens) or is cancelled when
+                // the keys are renewed or the connection is closed.
+                $tokens[(int) $token->grantid][] = (object) [
                     'type' => $token->type,
                     'timecreated' => transform::datetime($token->timecreated),
                     'timeexpires' => transform::datetime($token->timeexpires),
-                    'timelastused' => $token->timelastused ? transform::datetime($token->timelastused) : null,
+                    'timelastused' => self::datetime_or_null($token->timelastused),
+                    'timeused' => self::datetime_or_null($token->timeused),
+                    'timerevoked' => self::datetime_or_null($token->timerevoked),
                     'lastip' => $token->lastip,
                 ];
             }
+        }
+
+        $connections = [];
+        foreach ($grants as $grant) {
+            $client = $clients[$grant->clientid] ?? null;
             $connections[] = (object) [
                 'client' => $client ? $client->name : null,
                 'clienttype' => $client ? $client->type : null,
                 'assistant' => $grant->actor,
                 'profile' => $grant->profile,
                 'scopes' => $grant->scopes,
+                'resource' => $grant->resource,
                 'status' => transform::yesno($grant->status),
                 'revokedby' => $grant->revokedby,
                 'timecreated' => transform::datetime($grant->timecreated),
-                'timelastused' => $grant->timelastused ? transform::datetime($grant->timelastused) : null,
-                'timerevoked' => $grant->timerevoked ? transform::datetime($grant->timerevoked) : null,
-                'tokens' => $tokens,
+                'timelastused' => self::datetime_or_null($grant->timelastused),
+                // The date the connection ends by itself: not the expiry of any of its tokens.
+                'timeabsoluteexpiry' => self::datetime_or_null($grant->timeabsoluteexpiry),
+                'timerevoked' => self::datetime_or_null($grant->timerevoked),
+                'tokens' => $tokens[(int) $grant->id] ?? [],
             ];
         }
         if ($connections) {
@@ -188,11 +217,36 @@ class provider implements
             );
         }
 
-        $calls = [];
-        $records = $DB->get_records('local_pluginiaconnect_audit', ['userid' => $userid], 'timecreated ASC');
-        foreach ($records as $record) {
-            $calls[] = (object) [
+        // Approvals of a connection that are still on record (they last a minute and are removed within hours).
+        // The code and the proof sent by the application are secrets and are not exported.
+        $approvals = [];
+        foreach ($codes as $code) {
+            $client = $clients[$code->clientid] ?? null;
+            $approvals[] = (object) [
+                'client' => $client ? $client->name : null,
+                'assistant' => $code->actor,
+                'profile' => $code->profile,
+                'scopes' => $code->scopes,
+                'redirecturi' => $code->redirecturi,
+                'resource' => $code->resource,
+                'timecreated' => transform::datetime($code->timecreated),
+                'timeexpires' => transform::datetime($code->timeexpires),
+                'timeused' => self::datetime_or_null($code->timeused),
+            ];
+        }
+        if ($approvals) {
+            writer::with_context($context)->export_data(
+                [$root, get_string('privacy:path:authcodes', 'local_pluginiaconnect')],
+                (object) ['approvals' => $approvals]
+            );
+        }
+
+        $exportedcalls = [];
+        foreach ($calls as $record) {
+            $client = $clients[$record->clientid] ?? null;
+            $exportedcalls[] = (object) [
                 'requestid' => $record->requestid,
+                'client' => $client ? $client->name : null,
                 'tool' => $record->tool,
                 'profile' => $record->profile,
                 'iswrite' => transform::yesno($record->iswrite),
@@ -202,14 +256,15 @@ class provider implements
                 'outcome' => $record->outcome,
                 'reason' => $record->reason,
                 'itemcount' => $record->itemcount,
+                'durationms' => $record->durationms,
                 'ip' => $record->ip,
                 'timecreated' => transform::datetime($record->timecreated),
             ];
         }
-        if ($calls) {
+        if ($exportedcalls) {
             writer::with_context($context)->export_data(
                 [$root, get_string('privacy:path:audit', 'local_pluginiaconnect')],
-                (object) ['calls' => $calls]
+                (object) ['calls' => $exportedcalls]
             );
         }
 
@@ -225,7 +280,7 @@ class provider implements
                 'result' => $record->result,
                 'timecreated' => transform::datetime($record->timecreated),
                 'timeexpires' => transform::datetime($record->timeexpires),
-                'timeresolved' => $record->timeresolved ? transform::datetime($record->timeresolved) : null,
+                'timeresolved' => self::datetime_or_null($record->timeresolved),
             ];
         }
         if ($actions) {
@@ -347,6 +402,18 @@ class provider implements
         provenance::anonymise_user($userid);
         // Tokens, authorization codes and grants are deleted outright: with the rows gone no token can be used again.
         token_service::delete_user_data($userid);
+    }
+
+    /**
+     * A stored time as the export shows it, or null when the event never happened.
+     *
+     * A time that was never set is stored as null or as 0: it is exported as an explicit null, never as 1970.
+     *
+     * @param mixed $time Unix time, 0 or null.
+     * @return string|null
+     */
+    private static function datetime_or_null($time): ?string {
+        return empty($time) ? null : transform::datetime((int) $time);
     }
 
     /**

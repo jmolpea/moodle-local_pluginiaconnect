@@ -202,6 +202,153 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
     }
 
     /**
+     * The export tells apart the dates of the connection and the dates of each of its tokens (audit PC-01):
+     * when the connection ends by itself, when a renewal token was exchanged and when a token was cancelled.
+     * A date that never happened is an explicit null, and nothing of another user gets in.
+     */
+    public function test_export_distinguishes_connection_and_token_dates(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $other = $this->getDataGenerator()->create_user();
+        $context = \context_system::instance();
+        $root = get_string('pluginname', 'local_pluginiaconnect');
+        $base = 1800000000;
+
+        // One connection that is still active, with every date different from the others.
+        $grantid = integration_records::grant($user->id);
+        $DB->delete_records('local_pluginiaconnect_token', ['grantid' => $grantid]);
+        $DB->update_record('local_pluginiaconnect_grant', (object) [
+            'id' => $grantid, 'timecreated' => $base, 'timelastused' => $base + 500, 'timeabsoluteexpiry' => $base + 90 * DAYSECS,
+        ]);
+        $token = static function (array $fields) use ($DB, $grantid): void {
+            $DB->insert_record('local_pluginiaconnect_token', (object) array_merge([
+                'grantid' => $grantid,
+                'tokenhash' => hash('sha256', random_string(40)),
+                'timelastused' => 0,
+                'gracedata' => null,
+            ], $fields));
+        };
+        // A renewal token that was exchanged for a new pair, with the encrypted pair of the retry window still there.
+        $token(['type' => 'refresh', 'timecreated' => $base + 1, 'timeexpires' => $base + 30 * DAYSECS,
+            'timeused' => $base + 3600, 'gracedata' => 'SEALEDPAIRSECRET']);
+        // The access token of that first pair: used, then cancelled by the renewal.
+        $token(['type' => 'access', 'timecreated' => $base + 2, 'timeexpires' => $base + 3602,
+            'timelastused' => $base + 400, 'timerevoked' => $base + 3600, 'lastip' => '192.0.2.44']);
+        // The access token in use: never exchanged, never cancelled.
+        $token(['type' => 'access', 'timecreated' => $base + 3600, 'timeexpires' => $base + 7200]);
+
+        // A second connection, closed by the user, and the control user with data of their own.
+        $closed = integration_records::grant($user->id);
+        $DB->update_record('local_pluginiaconnect_grant', (object) [
+            'id' => $closed, 'timecreated' => $base + 10, 'status' => 0, 'revokedby' => 'user',
+            'timerevoked' => $base + 777, 'timeabsoluteexpiry' => $base + 180 * DAYSECS,
+        ]);
+        $othergrant = integration_records::grant($other->id);
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', $base + 11 * DAYSECS, ['id' => $othergrant]);
+
+        provider::export_user_data(new approved_contextlist($user, 'local_pluginiaconnect', [$context->id]));
+        $data = writer::with_context($context)
+            ->get_data([$root, get_string('privacy:path:connections', 'local_pluginiaconnect')]);
+        $date = static fn(int $time): string => \core_privacy\local\request\transform::datetime($time);
+
+        $this->assertCount(2, $data->connections);
+        [$active, $revoked] = $data->connections;
+        $this->assertSame($date($base), $active->timecreated);
+        $this->assertSame($date($base + 500), $active->timelastused);
+        $this->assertSame($date($base + 90 * DAYSECS), $active->timeabsoluteexpiry);
+        $this->assertTrue(property_exists($active, 'timerevoked'));
+        $this->assertNull($active->timerevoked);
+        $this->assertSame('https://www.example.com/moodle/local/pluginiaconnect/mcp.php', $active->resource);
+
+        $this->assertSame($date($base + 180 * DAYSECS), $revoked->timeabsoluteexpiry);
+        $this->assertSame($date($base + 777), $revoked->timerevoked);
+        $this->assertSame('user', $revoked->revokedby);
+
+        $this->assertCount(3, $active->tokens);
+        [$exchanged, $cancelled, $inuse] = $active->tokens;
+        $this->assertSame('refresh', $exchanged->type);
+        $this->assertSame($date($base + 30 * DAYSECS), $exchanged->timeexpires);
+        $this->assertSame($date($base + 3600), $exchanged->timeused);
+        $this->assertNull($exchanged->timerevoked);
+        $this->assertNull($exchanged->timelastused);
+
+        $this->assertSame('access', $cancelled->type);
+        $this->assertSame($date($base + 3602), $cancelled->timeexpires);
+        $this->assertSame($date($base + 400), $cancelled->timelastused);
+        $this->assertSame($date($base + 3600), $cancelled->timerevoked);
+        $this->assertNull($cancelled->timeused);
+        $this->assertSame('192.0.2.44', $cancelled->lastip);
+
+        foreach (['timeused', 'timerevoked', 'timelastused'] as $field) {
+            $this->assertTrue(property_exists($inuse, $field), $field);
+            $this->assertNull($inuse->$field, $field);
+        }
+        // The expiry of a token is never the end of the connection.
+        $this->assertNotSame($active->timeabsoluteexpiry, $inuse->timeexpires);
+
+        // No secret and nothing of the other user.
+        $exported = json_encode($data);
+        $this->assertStringNotContainsString('SEALEDPAIRSECRET', $exported);
+        $this->assertStringNotContainsString('1970', $exported);
+        $this->assertStringNotContainsString($date($base + 11 * DAYSECS), $exported);
+        $hashes = $DB->get_fieldset_select('local_pluginiaconnect_token', 'tokenhash', '1 = 1');
+        $this->assertCount(7, $hashes);
+        foreach ($hashes as $hash) {
+            $this->assertStringNotContainsString($hash, $exported);
+        }
+    }
+
+    /**
+     * A connection the user approved a moment ago is exported too, without the code or the proof of the
+     * application, and every call names the application that made it.
+     */
+    public function test_export_includes_connection_approvals_and_the_application_of_each_call(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $other = $this->getDataGenerator()->create_user();
+        $context = \context_system::instance();
+        $root = get_string('pluginname', 'local_pluginiaconnect');
+
+        $codeid = integration_records::authcode($user->id);
+        $DB->set_field('local_pluginiaconnect_authcode', 'actor', 'Example assistant', ['id' => $codeid]);
+        $DB->set_field('local_pluginiaconnect_authcode', 'timeused', 1800000123, ['id' => $codeid]);
+        integration_records::authcode($user->id);
+        integration_records::authcode($other->id);
+        $clientid = integration_records::client();
+        $DB->set_field('local_pluginiaconnect_client', 'name', 'Named application', ['id' => $clientid]);
+        $auditid = integration_records::audit($user->id, 999);
+        $DB->set_field('local_pluginiaconnect_audit', 'clientid', $clientid, ['id' => $auditid]);
+
+        // A user whose only data is an approval has something to export.
+        $this->assertCount(1, provider::get_contexts_for_userid($user->id)->get_contextids());
+        provider::export_user_data(new approved_contextlist($user, 'local_pluginiaconnect', [$context->id]));
+        $writer = writer::with_context($context);
+
+        $data = $writer->get_data([$root, get_string('privacy:path:authcodes', 'local_pluginiaconnect')]);
+        $this->assertCount(2, $data->approvals);
+        $first = $data->approvals[0];
+        $this->assertSame('Test assistant', $first->client);
+        $this->assertSame('Example assistant', $first->assistant);
+        $this->assertSame('student', $first->profile);
+        $this->assertSame('profile', $first->scopes);
+        $this->assertSame('https://claude.ai/api/mcp/auth_callback', $first->redirecturi);
+        $this->assertSame(\core_privacy\local\request\transform::datetime(1800000123), $first->timeused);
+        $this->assertNull($data->approvals[1]->timeused);
+        $exported = json_encode($data);
+        $this->assertStringNotContainsString(str_repeat('a', 43), $exported);
+        foreach ($DB->get_fieldset_select('local_pluginiaconnect_authcode', 'codehash', '1 = 1') as $hash) {
+            $this->assertStringNotContainsString($hash, $exported);
+        }
+
+        $calls = $writer->get_data([$root, get_string('privacy:path:audit', 'local_pluginiaconnect')]);
+        $this->assertCount(1, $calls->calls);
+        $this->assertSame('Named application', $calls->calls[0]->client);
+        $this->assertSame(12, (int) $calls->calls[0]->durationms);
+    }
+
+    /**
      * A user without data exports nothing.
      */
     public function test_export_without_data(): void {
