@@ -124,7 +124,8 @@ final class approval_service {
     public static function grant_of(\stdClass $action): ?grant_context {
         global $DB;
         $grant = $DB->get_record('local_pluginiaconnect_grant', ['id' => $action->grantid, 'userid' => $action->userid]);
-        if (!$grant || empty($grant->status) || $grant->timeabsoluteexpiry < time()) {
+        // At the very second of its expiry the connection is over, as for a call of the assistant.
+        if (!$grant || empty($grant->status) || (int) $grant->timeabsoluteexpiry <= time()) {
             return null;
         }
         $client = client_repository::get_by_id((int) $grant->clientid);

@@ -26,6 +26,11 @@ use local_pluginiaconnect\local\policy\scope;
  * Pages never touch the tables: listing and revoking go through this class, and
  * revoking always ends in {@see token_service}, which invalidates the tokens at once.
  *
+ * A connection is active with the rule {@see token_service::authenticate()} applies to every call: not
+ * revoked and before the date it ends by itself. The clean-up task marks the ones past that date
+ * afterwards, up to an hour later (or never, on a site without cron): lists, totals and the filter of
+ * applications must not show them as active meanwhile. Reading never changes a row.
+ *
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -40,10 +45,21 @@ final class connections {
      * Active connections of one user, newest first.
      *
      * @param int $userid User id.
+     * @param int|null $now Time the connections must be active at; the current time when null.
      * @return array[] Rows as {@see self::describe()} returns them.
      */
-    public static function for_user(int $userid): array {
-        return self::search($userid, null, 0, 0);
+    public static function for_user(int $userid, ?int $now = null): array {
+        return self::search($userid, null, 0, 0, $now);
+    }
+
+    /**
+     * Whether a user has any active connection.
+     *
+     * @param int $userid User id.
+     * @return bool
+     */
+    public static function has_active(int $userid): bool {
+        return $userid > 0 && self::count($userid, null) > 0;
     }
 
     /**
@@ -53,11 +69,18 @@ final class connections {
      * @param int|null $clientid Only this client (record id).
      * @param int $limitfrom First row.
      * @param int $limitnum Number of rows; 0 for all.
+     * @param int|null $now Time the connections must be active at; the current time when null.
      * @return array[] Rows as {@see self::describe()} returns them.
      */
-    public static function search(?int $userid, ?int $clientid, int $limitfrom = 0, int $limitnum = 0): array {
+    public static function search(
+        ?int $userid,
+        ?int $clientid,
+        int $limitfrom = 0,
+        int $limitnum = 0,
+        ?int $now = null
+    ): array {
         global $DB;
-        [$where, $params] = self::where($userid, $clientid);
+        [$where, $params] = self::where($userid, $clientid, $now);
         $names = \core_user\fields::for_name()->get_sql('u', false, 'user', '', false)->selects;
         $sql = "SELECT g.id, g.userid, g.clientid, g.profile, g.scopes, g.resource, g.actor, g.actorid, g.timecreated,
                        g.timelastused, g.timeabsoluteexpiry, c.name AS clientname, c.type AS clienttype,
@@ -79,27 +102,30 @@ final class connections {
      *
      * @param int|null $userid Only this user.
      * @param int|null $clientid Only this client (record id).
+     * @param int|null $now Time the connections must be active at; the current time when null.
      * @return int
      */
-    public static function count(?int $userid, ?int $clientid): int {
+    public static function count(?int $userid, ?int $clientid, ?int $now = null): int {
         global $DB;
-        [$where, $params] = self::where($userid, $clientid);
+        [$where, $params] = self::where($userid, $clientid, $now);
         return $DB->count_records_sql("SELECT COUNT(g.id) FROM {" . self::T_GRANT . "} g WHERE $where", $params);
     }
 
     /**
      * Clients that have at least one active connection, for the filter of the administrator page.
      *
+     * @param int|null $now Time the connections must be active at; the current time when null.
      * @return string[] Client record id => name.
      */
-    public static function clients_in_use(): array {
+    public static function clients_in_use(?int $now = null): array {
         global $DB;
+        [$where, $params] = self::where(null, null, $now);
         $sql = "SELECT c.id, c.name
                   FROM {" . self::T_CLIENT . "} c
-                 WHERE EXISTS (SELECT 1 FROM {" . self::T_GRANT . "} g WHERE g.clientid = c.id AND g.status = 1)
+                 WHERE EXISTS (SELECT 1 FROM {" . self::T_GRANT . "} g WHERE g.clientid = c.id AND $where)
               ORDER BY c.name, c.id";
         $clients = [];
-        foreach ($DB->get_records_sql($sql) as $record) {
+        foreach ($DB->get_records_sql($sql, $params) as $record) {
             $clients[(int) $record->id] = $record->name . ' (#' . $record->id . ')';
         }
         return $clients;
@@ -139,21 +165,29 @@ final class connections {
     /**
      * Revokes every connection of a user on behalf of an administrator.
      *
+     * Connections past their date that the clean-up task has not marked yet are closed too, but they
+     * were no longer active: the number returned is the number of active connections, the one the
+     * confirmation page announced.
+     *
      * @param int $userid User id.
-     * @return int Number of connections revoked.
+     * @return int Number of active connections revoked.
      */
     public static function revoke_user(int $userid): int {
-        return token_service::revoke_user_grants($userid, 'admin');
+        $active = self::count($userid, null);
+        token_service::revoke_user_grants($userid, 'admin');
+        return $active;
     }
 
     /**
      * Revokes every connection of a client on behalf of an administrator.
      *
      * @param int $clientid Client record id.
-     * @return int Number of connections revoked.
+     * @return int Number of active connections revoked, counted as {@see self::revoke_user()} does.
      */
     public static function revoke_client(int $clientid): int {
-        return token_service::revoke_client_grants($clientid, 'admin');
+        $active = self::count(null, $clientid);
+        token_service::revoke_client_grants($clientid, 'admin');
+        return $active;
     }
 
     /**
@@ -209,11 +243,13 @@ final class connections {
      *
      * @param int|null $userid Only this user.
      * @param int|null $clientid Only this client.
+     * @param int|null $now Time the connections must be active at; the current time when null.
      * @return array [sql, params]
      */
-    private static function where(?int $userid, ?int $clientid): array {
-        $where = 'g.status = 1';
-        $params = [];
+    private static function where(?int $userid, ?int $clientid, ?int $now = null): array {
+        // The same test as token_service::authenticate(): at the very second of the expiry it is over.
+        $where = 'g.status = 1 AND g.timeabsoluteexpiry > :activeat';
+        $params = ['activeat' => $now ?? time()];
         if ($userid) {
             $where .= ' AND g.userid = :userid';
             $params['userid'] = $userid;

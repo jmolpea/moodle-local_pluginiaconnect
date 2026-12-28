@@ -78,9 +78,11 @@ if (in_array($action, ['revoke', 'revokeuser', 'revokeclient'], true) && $target
     die;
 }
 
+// One reference time for the filter, the total and the rows, so that they always agree.
+$now = time();
 $form = new connections_filter_form(
     new moodle_url('/local/pluginiaconnect/admin/connections.php'),
-    ['clients' => connections::clients_in_use()]
+    ['clients' => connections::clients_in_use($now)]
 );
 if ($data = $form->get_data()) {
     $params = empty($data->resetbutton) ? array_filter([
@@ -91,8 +93,8 @@ if ($data = $form->get_data()) {
 }
 $form->set_data(['userid' => $userid ?: '', 'clientid' => $clientid]);
 
-$total = connections::count($userid ?: null, $clientid ?: null);
-$rows = connections::search($userid ?: null, $clientid ?: null, $page * $perpage, $perpage);
+$total = connections::count($userid ?: null, $clientid ?: null, $now);
+$rows = connections::search($userid ?: null, $clientid ?: null, $page * $perpage, $perpage, $now);
 foreach ($rows as $index => $row) {
     $rows[$index]['actorlabel'] = get_string('connections_actor', $component, $row['actor']);
     $rows[$index]['userurl'] = (new moodle_url('/user/profile.php', ['id' => $row['userid']]))->out(false);

@@ -26,7 +26,7 @@
  * Adds "My AI connections" to the user's own preferences.
  *
  * The link is shown while the connector is on, and also afterwards to users who
- * still have a connection, so that they can always see and remove it.
+ * still have an active connection, so that they can always see and remove it.
  *
  * @param navigation_node $navigation User account node of the settings navigation.
  * @param stdClass $user User whose preferences are shown.
@@ -42,12 +42,12 @@ function local_pluginiaconnect_extend_navigation_user_settings(
     stdClass $course,
     $coursecontext
 ) {
-    global $DB, $USER;
+    global $USER;
     if (!isloggedin() || isguestuser() || (int) $user->id !== (int) $USER->id) {
         return;
     }
     $enabled = !empty(get_config('local_pluginiaconnect', 'enabled'));
-    if (!$enabled && !$DB->record_exists('local_pluginiaconnect_grant', ['userid' => $USER->id, 'status' => 1])) {
+    if (!$enabled && !\local_pluginiaconnect\local\connections::has_active((int) $USER->id)) {
         return;
     }
     $navigation->add(

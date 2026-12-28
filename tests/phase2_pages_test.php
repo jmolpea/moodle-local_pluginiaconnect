@@ -139,6 +139,126 @@ final class phase2_pages_test extends \advanced_testcase {
     }
 
     /**
+     * A connection past the date it ends by itself is not active, even before the clean-up task marks it
+     * (audit BUG-01): the user's list, the administrator's total and rows, the filter of applications and
+     * the preferences link apply the rule every call of an assistant is checked with. Reading changes no row.
+     */
+    public function test_expired_connections_are_not_shown_as_active(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/local/pluginiaconnect/lib.php');
+        $generator = $this->getDataGenerator();
+        $ana = $generator->create_user();
+        $ben = $generator->create_user();
+        $clienta = integration_records::client();
+        $clientb = integration_records::client();
+        $now = 1800000000;
+        $expiring = static function (int $userid, int $clientid, int $expiry) use ($DB): int {
+            $grantid = integration_records::grant($userid, $clientid);
+            $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', $expiry, ['id' => $grantid]);
+            return $grantid;
+        };
+        $past = $expiring((int) $ana->id, $clientb, $now - DAYSECS);
+        $atlimit = $expiring((int) $ana->id, $clienta, $now);
+        $future = $expiring((int) $ana->id, $clienta, $now + DAYSECS);
+        // Ben has one connection, with the second application, and it is past its date.
+        $benpast = $expiring((int) $ben->id, $clientb, $now - 1);
+        // A token that expired does not end a connection that is still within its date.
+        $DB->set_field('local_pluginiaconnect_token', 'timeexpires', $now - HOURSECS, ['grantid' => $future, 'type' => 'access']);
+        $before = $DB->get_records('local_pluginiaconnect_grant', null, 'id');
+
+        // One second before the limit two connections are active; at the limit and after it, one.
+        $this->assertEqualsCanonicalizing(
+            [$atlimit, $future],
+            array_column(connections::for_user((int) $ana->id, $now - 1), 'id')
+        );
+        foreach ([$now, $now + 1] as $when) {
+            $this->assertSame([$future], array_column(connections::for_user((int) $ana->id, $when), 'id'));
+            $this->assertSame(1, connections::count(null, null, $when));
+            $this->assertSame(1, connections::count((int) $ana->id, null, $when));
+            $this->assertSame(0, connections::count((int) $ben->id, null, $when));
+            $this->assertSame(0, connections::count(null, $clientb, $when));
+            $this->assertSame([$future], array_column(connections::search(null, null, 0, 0, $when), 'id'));
+            // The application whose connections are all past their date is not offered in the filter.
+            $this->assertSame([$clienta], array_keys(connections::clients_in_use($when)));
+        }
+        $this->assertEqualsCanonicalizing([$clienta, $clientb], array_keys(connections::clients_in_use($now - DAYSECS - 1)));
+        // Total and rows agree page by page.
+        $this->assertSame(2, connections::count(null, null, $now - 1));
+        $this->assertCount(1, connections::search(null, null, 0, 1, $now - 1));
+        $this->assertCount(1, connections::search(null, null, 1, 1, $now - 1));
+        $this->assertCount(0, connections::search(null, null, 2, 1, $now - 1));
+        // Nothing was written by reading.
+        $this->assertEquals($before, $DB->get_records('local_pluginiaconnect_grant', null, 'id'));
+
+        // With the real clock (all four dates are in the past or the future of today in the same way).
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time() + DAYSECS, ['id' => $future]);
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time() - 5, ['id' => $atlimit]);
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time() - 5, ['id' => $past]);
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time() - 5, ['id' => $benpast]);
+        $this->assertTrue(connections::has_active((int) $ana->id));
+        $this->assertFalse(connections::has_active((int) $ben->id));
+        $this->assertFalse(connections::has_active(0));
+
+        // The preferences link, with the connector off, is for who still has something to disconnect.
+        $link = static function (\stdClass $user): bool {
+            $course = get_site();
+            $node = \navigation_node::create('Account', null, \navigation_node::TYPE_CONTAINER);
+            local_pluginiaconnect_extend_navigation_user_settings(
+                $node,
+                $user,
+                \context_user::instance($user->id),
+                $course,
+                \context_course::instance($course->id)
+            );
+            return (bool) $node->get('local_pluginiaconnect_connections');
+        };
+        set_config('enabled', 0, 'local_pluginiaconnect');
+        $this->setUser($ana);
+        $this->assertTrue($link($ana));
+        $this->setUser($ben);
+        $this->assertFalse($link($ben));
+
+        // The clean-up task then marks them, and the lists stay the same.
+        $this->assertSame(1, connections::count(null, null));
+        token_service::cleanup_expired();
+        $this->assertSame(1, connections::count(null, null));
+        $this->assertSame([$future], array_column(connections::search(null, null), 'id'));
+        $this->assertEquals(0, $DB->get_field('local_pluginiaconnect_grant', 'status', ['id' => $past]));
+        $this->assertSame('system', $DB->get_field('local_pluginiaconnect_grant', 'revokedby', ['id' => $atlimit]));
+    }
+
+    /**
+     * Disconnecting everything of a user or of an application reports the active connections it closed,
+     * the number the confirmation page announced, and also closes the ones already past their date.
+     */
+    public function test_revoking_all_reports_the_active_connections(): void {
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $ana = $generator->create_user();
+        $ben = $generator->create_user();
+        $client = integration_records::client();
+        $live = integration_records::grant($ana->id, $client);
+        $stale = integration_records::grant($ana->id, $client);
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time() - 10, ['id' => $stale]);
+        $benlive = integration_records::grant($ben->id, $client);
+        $benstale = integration_records::grant($ben->id, $client);
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time() - 10, ['id' => $benstale]);
+
+        $this->assertSame(1, connections::count((int) $ana->id, null));
+        $this->assertSame(1, connections::revoke_user((int) $ana->id));
+        foreach ([$live, $stale] as $grantid) {
+            $this->assertEquals(0, $DB->get_field('local_pluginiaconnect_grant', 'status', ['id' => $grantid]));
+        }
+        $this->assertSame(0, connections::revoke_user((int) $ana->id));
+
+        $this->assertSame(1, connections::count(null, $client));
+        $this->assertSame(1, connections::revoke_client($client));
+        foreach ([$benlive, $benstale] as $grantid) {
+            $this->assertEquals(0, $DB->get_field('local_pluginiaconnect_grant', 'status', ['id' => $grantid]));
+        }
+    }
+
+    /**
      * Administrator list: filters, paging and the three ways of revoking.
      */
     public function test_admin_connections(): void {

@@ -458,6 +458,24 @@ final class write_guardrails_test extends \advanced_testcase {
     }
 
     /**
+     * A connection is over at the very second of its expiry, for an approval as for a call of the
+     * assistant: the pending change of a connection that has just ended cannot be approved.
+     */
+    public function test_approval_is_refused_from_the_second_the_connection_ends(): void {
+        global $DB;
+        $action = $this->request_approval();
+        $this->assertNotNull(approval_service::grant_of($action));
+
+        // A limit equal to the current time is already over (it used to count as still valid).
+        $DB->set_field('local_pluginiaconnect_grant', 'timeabsoluteexpiry', time(), ['id' => $action->grantid]);
+        $this->assertNull(approval_service::grant_of($action));
+
+        [$state] = $this->approve($action, $this->teacher);
+        $this->assertSame('failed', $state);
+        $this->assertSame(0, $this->applied());
+    }
+
+    /**
      * Nobody else can approve: another user, a guest, or somebody signed in as the owner.
      */
     public function test_only_the_owner_approves_with_their_own_session(): void {
