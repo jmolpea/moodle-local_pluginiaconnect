@@ -36,6 +36,8 @@
     * canwrite - Whether "read and changes" is offered.
     * siteapproval - Whether changes will need approval on the site.
     * datanotice - Notice about where the data goes.
+    * contentnotice - Notice about what the answers can contain.
+    * gatewaynotice - Notice about the gateway, empty for a direct connection.
     * hassitenotice, sitenotice - Notice of the institution.
     * privacyurl - Privacy policy of the institution, may be empty.
     * connectionsurl - Page with the user's connections, may be empty.
@@ -80,6 +82,8 @@
         "canwrite": true,
         "siteapproval": false,
         "datanotice": "What you ask for is sent to the provider of the assistant.",
+        "contentnotice": "The answers can include your name and information about your courses.",
+        "gatewaynotice": "",
         "hassitenotice": false,
         "sitenotice": "",
         "privacyurl": "",
@@ -116,6 +120,13 @@
     {{#isloopback}}
         <div class="alert alert-warning" role="alert">{{#str}}consent_loopback, local_pluginiaconnect{{/str}}</div>
     {{/isloopback}}
+
+    <div class="alert alert-info" data-region="pc-consent-data">
+        <h3 class="h5">{{#str}}consent_datanotice_title, local_pluginiaconnect{{/str}}</h3>
+        <p>{{datanotice}}</p>
+        {{#gatewaynotice}}<p>{{gatewaynotice}}</p>{{/gatewaynotice}}
+        <p class="mb-0">{{contentnotice}}</p>
+    </div>
 
     <form method="post" action="{{actionurl}}">
         <input type="hidden" name="sesskey" value="{{sesskey}}">
@@ -175,7 +186,6 @@
             </fieldset>
         {{/hasareas}}
 
-        <p>{{datanotice}}</p>
         {{#hassitenotice}}
             <p>{{sitenotice}}</p>
         {{/hassitenotice}}

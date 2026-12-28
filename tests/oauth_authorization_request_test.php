@@ -253,6 +253,54 @@ final class oauth_authorization_request_test extends \advanced_testcase {
     }
 
     /**
+     * The consent page says where the information goes, and that the answers can name the user even
+     * though the connection is identified by a pseudonym, before the first choice of the form (audit
+     * PC-02). Through the gateway it also names the gateway.
+     */
+    public function test_consent_page_says_what_travels_before_the_first_choice(): void {
+        global $PAGE;
+        $component = 'local_pluginiaconnect';
+        $teacher = $this->make_teacher();
+        $this->setUser($teacher);
+        $PAGE->set_url('/local/pluginiaconnect/oauth/authorize.php');
+        $output = $PAGE->get_renderer('core');
+        $action = new \moodle_url('/local/pluginiaconnect/oauth/authorize.php');
+
+        [$client] = $this->make_client();
+        $request = authorization_request::from_params($this->request_params($client, $this->make_verifier()));
+        $data = (new consent_page($request, $teacher, ['teacher'], false, $action))->export_for_template($output);
+        $this->assertSame(get_string('consent_datanotice_content', $component), $data['contentnotice']);
+        $this->assertStringContainsString('your name', $data['contentnotice']);
+        $this->assertSame('', $data['gatewaynotice']);
+        $html = $output->render_from_template('local_pluginiaconnect/consent', $data);
+        $notice = strpos($html, 'data-region="pc-consent-data"');
+        $this->assertNotFalse($notice);
+        $this->assertLessThan(strpos($html, 'name="profile"'), $notice);
+        $this->assertLessThan(strpos($html, 'name="decision"'), $notice);
+        $shown = substr($html, $notice, strpos($html, 'name="profile"') - $notice);
+        $this->assertStringContainsString('they can include your name', $shown);
+        $this->assertStringContainsString('will be sent from this site', $shown);
+        $this->assertStringNotContainsString('Pluginia Connect gateway', $html);
+        // Said once, not repeated at the foot of the form.
+        $this->assertSame(1, substr_count($html, 'will be sent from this site'));
+
+        $gateway = client_repository::save_gateway_client('gateway-secret-0123456789abcdef0123');
+        set_config('gatewayenabled', 1, $component);
+        $request = authorization_request::from_params($this->request_params($gateway, $this->make_verifier(), [
+            'pc_actor' => 'Copilot Cowork',
+            'pc_actor_id' => 'copilot-cowork',
+        ]));
+        $data = (new consent_page($request, $teacher, ['teacher'], false, $action))->export_for_template($output);
+        $this->assertSame(get_string('consent_datanotice_gateway', $component), $data['gatewaynotice']);
+        $this->assertStringContainsString('Microsoft', $data['datanotice']);
+        $html = $output->render_from_template('local_pluginiaconnect/consent', $data);
+        $notice = strpos($html, 'data-region="pc-consent-data"');
+        $shown = substr($html, $notice, strpos($html, 'name="profile"') - $notice);
+        $this->assertStringContainsString('travel through the Pluginia Connect gateway', $shown);
+        $this->assertStringContainsString('they can include your name', $shown);
+    }
+
+    /**
      * Consent page data: lowest profile preselected, write offered only when possible, client text kept raw for escaping.
      */
     public function test_consent_page_data(): void {
