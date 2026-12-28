@@ -664,6 +664,13 @@ final class mcp_read_tools_test extends \advanced_testcase {
 
         $plugins = $this->run_tool($admin, 'list_installed_plugins', [], 'admin');
         $components = array_column($plugins->envelope['data']['plugins'], 'component');
+        // A site with many additional plugins lists them over several pages: read them all.
+        $cursor = $plugins->envelope['meta']['next_cursor'] ?? null;
+        while ($cursor !== null) {
+            $more = $this->run_tool($admin, 'list_installed_plugins', ['cursor' => $cursor], 'admin');
+            $components = array_merge($components, array_column($more->envelope['data']['plugins'], 'component'));
+            $cursor = $more->envelope['meta']['next_cursor'] ?? null;
+        }
         $this->assertContains('local_pluginiaconnect', $components);
         $this->assertNotContains('mod_assign', $components);
         $standard = $this->data($admin, 'list_installed_plugins', ['include_standard' => true, 'limit' => 50], 'admin');
