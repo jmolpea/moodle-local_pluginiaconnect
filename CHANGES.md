@@ -82,7 +82,11 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   enrolment of each enrolment method. Given a number of days it also returns each date moved by that many
   days. It never changes a date: that is done with the existing actions, each with its confirmation or
   approval, which the answer names for each date (none for the deadline of a lesson or for activities of a
-  type the connection does not edit). It does not read opening dates, the own dates of other types of
+  type the connection does not edit, and none when the connection that asks cannot use that action at that
+  moment: it is switched off for its profile, the person did not approve changes, or the site is in read-only
+  mode). Names of courses, sections and activities come as the site shows them, through its filters: a name
+  written in several languages comes in the language of the person. A subsection is listed once, as the
+  activity it is, not also as a section. It does not read opening dates, the own dates of other types of
   activity (it names the types it left out), overrides for users or groups, dates of individual enrolments,
   dates inside nested conditions of an access restriction (it counts them) or dates of the gradebook and the
   calendar. In a course that is already running it also lists activities closed on purpose. The catalogue has

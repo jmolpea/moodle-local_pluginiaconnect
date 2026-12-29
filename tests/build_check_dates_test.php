@@ -50,6 +50,9 @@ final class build_check_dates_test extends \advanced_testcase {
     /** @var int Time the test started at. */
     private int $now;
 
+    /** @var string[] The tools the answer may name to change a date. */
+    private const FIX_TOOLS = ['update_course_settings', 'update_section', 'update_activity', 'update_enrolment_method'];
+
     /**
      * A hidden course that starts in thirty days, with an editing teacher.
      */
@@ -81,11 +84,23 @@ final class build_check_dates_test extends \advanced_testcase {
      * @param \stdClass $user User.
      * @param array $args Arguments.
      * @param bool $switchedon Whether the administrator switched the tool on for teachers.
+     * @param array $settings Settings of the plugin for this call; the tools that change dates are on for teachers
+     *                        unless said otherwise here.
+     * @param string[]|null $scopes Scopes of the connection; every scope of the teacher profile when null.
      * @return \local_pluginiaconnect\local\mcp\pipeline_result
      */
-    private function run_tool(\stdClass $user, array $args, bool $switchedon = true) {
+    private function run_tool(
+        \stdClass $user,
+        array $args,
+        bool $switchedon = true,
+        array $settings = [],
+        ?array $scopes = null
+    ) {
         // The course of the test is hidden: hidden courses are only in scope when the site includes them.
-        $settings = ['gatewayenabled' => 1, 'includehiddencourses' => 1];
+        $settings += ['gatewayenabled' => 1, 'includehiddencourses' => 1, 'readonlymode' => 0];
+        foreach (self::FIX_TOOLS as $tool) {
+            $settings += ["tool_{$tool}_teacher" => 1];
+        }
         if ($switchedon) {
             $settings['tool_check_course_dates_teacher'] = 1;
         }
@@ -93,7 +108,7 @@ final class build_check_dates_test extends \advanced_testcase {
         [, $grant] = \local_pluginiaconnect_mcp_fixture::grant(
             (int) $user->id,
             'teacher',
-            scope::max_for_profile('teacher'),
+            $scopes ?? scope::max_for_profile('teacher'),
             ['resource' => urls::resource_for(urls::ENDPOINT_BUILD)]
         );
         $this->setUser(null);
@@ -343,6 +358,121 @@ final class build_check_dates_test extends \advanced_testcase {
             array_slice(array_column($answer['dates'], 'date'), 5),
             array_column($second->envelope['data']['dates'], 'date')
         );
+    }
+
+    /**
+     * Names come as the site shows them, through the filters, as in get_course_structure: a name written in two
+     * languages comes in the language of the user, not with both glued together.
+     */
+    public function test_names_go_through_the_filters(): void {
+        global $DB;
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        $multi = static fn(string $en, string $es): string => '<span lang="en" class="multilang">' . $en . '</span>'
+            . '<span lang="es" class="multilang">' . $es . '</span>';
+        $courseid = (int) $this->course->id;
+        $old = $this->now - 200 * DAYSECS;
+        $DB->set_field('course', 'fullname', $multi('Chemistry', 'Quimica'), ['id' => $courseid]);
+        $sections = $DB->get_records('course_sections', ['course' => $courseid], 'section', 'section, id');
+        $DB->update_record('course_sections', (object) [
+            'id' => $sections[1]->id, 'name' => $multi('Unit one', 'Unidad uno'),
+            'availability' => self::restriction(null, $old),
+        ]);
+        $this->getDataGenerator()->create_module('assign', [
+            'course' => $courseid, 'section' => 1, 'name' => $multi('Assignment', 'Tarea'), 'cutoffdate' => $old,
+        ]);
+        rebuild_course_cache($courseid, true);
+
+        $answer = $this->run_tool($this->teacher, ['course_id' => $courseid])->envelope['data'];
+        $this->assertSame('Chemistry', $answer['course']['full_name']);
+        $this->assertSame(
+            ['access_until' => 'Unit one', 'cutoff_date' => 'Assignment', 'course_end' => 'Chemistry'],
+            array_column($answer['dates'], 'name', 'kind')
+        );
+    }
+
+    /**
+     * 'fix_tool' names a tool only when this connection can call it: switched on for its profile, inside its scopes
+     * and with the site not in read-only mode. A site that switched on only this action gets no name of a tool the
+     * assistant does not have.
+     */
+    public function test_a_tool_is_only_named_when_the_connection_can_use_it(): void {
+        global $DB;
+        $courseid = (int) $this->course->id;
+        $old = $this->now - 200 * DAYSECS;
+        $sections = $DB->get_records('course_sections', ['course' => $courseid], 'section', 'section, id');
+        $DB->set_field('course_sections', 'availability', self::restriction(null, $old), ['id' => $sections[1]->id]);
+        $this->getDataGenerator()->create_module('assign', [
+            'course' => $courseid, 'section' => 1, 'name' => 'Lab report', 'cutoffdate' => $old,
+            'completion' => COMPLETION_TRACKING_MANUAL, 'completionexpected' => $old,
+        ]);
+        enrol_get_plugin('self')->add_instance($this->course, ['status' => ENROL_INSTANCE_ENABLED, 'enrolenddate' => $old]);
+        rebuild_course_cache($courseid, true);
+        $args = ['course_id' => $courseid];
+        $named = function (array $settings = [], ?array $scopes = null) use ($args): array {
+            $dates = $this->run_tool($this->teacher, $args, true, $settings, $scopes)->envelope['data']['dates'];
+            $this->assertCount(5, $dates);
+            foreach ($dates as $entry) {
+                // The argument is only given with its tool.
+                $this->assertSame($entry['fix_tool'] === null, $entry['fix_argument'] === null, $entry['kind']);
+            }
+            return array_column($dates, 'fix_tool', 'kind');
+        };
+        $all = [
+            'access_until' => 'update_section', 'cutoff_date' => 'update_activity',
+            'enrolment_end' => 'update_enrolment_method', 'course_end' => 'update_course_settings',
+            'completion_expected' => 'update_activity',
+        ];
+        $none = array_fill_keys(array_keys($all), null);
+        $off = [];
+        foreach (self::FIX_TOOLS as $tool) {
+            $off["tool_{$tool}_teacher"] = 0;
+        }
+
+        // Everything switched on, with a connection that may change things.
+        $this->assertEquals($all, $named());
+        // Only this action switched on: no tool is named.
+        $this->assertEquals($none, $named($off));
+        // One of them switched on: only the dates it changes name it.
+        $this->assertEquals(
+            ['cutoff_date' => 'update_activity', 'completion_expected' => 'update_activity'] + $none,
+            $named(['tool_update_activity_teacher' => 1] + $off)
+        );
+        // A connection that only reads, and a site in read-only mode.
+        $readonly = array_values(array_diff(scope::max_for_profile('teacher'), ['build.write']));
+        $this->assertEquals($none, $named([], $readonly));
+        $this->assertEquals($none, $named(['readonlymode' => 1]));
+    }
+
+    /**
+     * A subsection keeps its restriction twice, in the activity and in the section delegated to it. It is reported
+     * once, as the activity: update_section does not touch delegated sections.
+     */
+    public function test_a_subsection_is_read_once_as_its_activity(): void {
+        global $DB;
+        $installed = array_key_exists('subsection', \core_component::get_plugin_list('mod'));
+        if (!$installed || !$DB->get_field('modules', 'visible', ['name' => 'subsection'])) {
+            $this->markTestSkipped('Subsections exist from Moodle 4.5 and can be disabled.');
+        }
+        $courseid = (int) $this->course->id;
+        $old = $this->now - 200 * DAYSECS;
+        $subsection = $this->getDataGenerator()->create_module('subsection', [
+            'course' => $courseid, 'section' => 1, 'name' => 'Lesson 1', 'availability' => self::restriction(null, $old),
+        ]);
+        rebuild_course_cache($courseid, true);
+        $delegated = $DB->get_record('course_sections', ['course' => $courseid, 'component' => 'mod_subsection'], '*', MUST_EXIST);
+        // Moodle keeps the restriction in both places.
+        $this->assertNotEmpty($delegated->availability);
+
+        $answer = $this->run_tool($this->teacher, ['course_id' => $courseid])->envelope['data'];
+        $entries = array_values(array_filter($answer['dates'], static fn(array $entry): bool => $entry['kind'] === 'access_until'));
+        $this->assertCount(1, $entries);
+        $this->assertSame('activity', $entries[0]['scope']);
+        $this->assertSame((int) $subsection->cmid, $entries[0]['id']);
+        $this->assertSame('subsection', $entries[0]['type']);
+        $this->assertNotSame('update_section', $entries[0]['fix_tool']);
+        // The delegated section is not counted as a section of the course: the general one and the three listed.
+        $this->assertSame(4, $answer['checked']['sections']);
     }
 
     /**

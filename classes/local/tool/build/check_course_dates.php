@@ -19,7 +19,9 @@ namespace local_pluginiaconnect\local\tool\build;
 use local_pluginiaconnect\local\build\activity_service;
 use local_pluginiaconnect\local\build\availability;
 use local_pluginiaconnect\local\build\enrolment_service;
+use local_pluginiaconnect\local\mcp\tool_registry;
 use local_pluginiaconnect\local\policy\profile;
+use local_pluginiaconnect\local\policy\site_policy;
 use local_pluginiaconnect\local\tool\base_tool;
 use local_pluginiaconnect\local\tool\call_context;
 use local_pluginiaconnect\local\tool\tool_definition;
@@ -37,13 +39,16 @@ use local_pluginiaconnect\local\tool\tool_result;
  * It only reads. A date is reported when it is earlier than the reference: now, or the start date of the course when
  * that is later. With 'shift_days' each date found also comes with the date it would be if moved by that many days
  * (same time of day in the time zone of the user): a calculation, nothing is written. Changing a date is done with the
- * tool named in 'fix_tool', which already asks for a confirmation or an approval.
+ * tool named in 'fix_tool', which already asks for a confirmation or an approval. A tool is only named when this
+ * connection can use it now (switched on for its profile, inside its scopes, allowed to its assistant and with the
+ * site not in read-only mode): otherwise 'fix_tool' and 'fix_argument' are null.
  *
  * What is read (closing dates and reference dates; opening dates are never a problem once they have passed):
  * - the end date of the course;
  * - the "until" date of the access restriction of every section and activity, when the restriction can be read in
  *   the simple form of {@see availability::from_json()} (the ones that cannot are counted in
- *   'restrictions_not_read');
+ *   'restrictions_not_read'). A section delegated to an activity (a subsection) is read once, as that activity:
+ *   Moodle keeps the same restriction in both and update_section does not touch delegated sections;
  * - the date every activity is expected to be completed by;
  * - the own dates of the types in OWN_DATES;
  * - the end of enrolment of every enrolment method (only for who may review enrolments).
@@ -286,23 +291,43 @@ final class check_course_dates extends base_tool {
         $reference = max($now, (int) $course->startdate);
         $shift = isset($args['shift_days']) ? (int) $args['shift_days'] : null;
         $modinfo = get_fast_modinfo($course);
+        $format = course_get_format($course);
+        $coursename = format_string((string) $course->fullname, true, ['context' => $context]);
+        // A tool that changes a date is only named when this connection can call it now.
+        $grant = $call->grant;
+        $usable = site_policy::usable_tools(
+            $grant->profile,
+            $grant->scopes,
+            $grant->actorid,
+            tool_registry::endpoint_of_grant($grant)
+        );
+        $fix = static fn(string $tool, string $argument): array => isset($usable[$tool]) ? [$tool, $argument] : [null, null];
 
         // Every date that is set, wherever it is: [scope, id, type, name, section number, visible, kind, timestamp,
         // blocks, fix tool, fix argument].
         $dates = [];
         if ((int) $course->enddate > 0) {
-            $dates[] = ['course', (int) $course->id, null, (string) $course->fullname, null, (bool) $course->visible,
-                'course_end', (int) $course->enddate, false, 'update_course_settings', 'end_date'];
+            $dates[] = array_merge(
+                ['course', (int) $course->id, null, $coursename, null, (bool) $course->visible, 'course_end',
+                    (int) $course->enddate, false],
+                $fix('update_course_settings', 'end_date')
+            );
         }
         $unread = 0;
         $sections = 0;
         foreach ($modinfo->get_section_info_all() as $section) {
+            // A subsection is read below, as the activity it belongs to.
+            if (!empty($section->component)) {
+                continue;
+            }
             $sections++;
             $until = self::until($section->availability, $unread);
             if ($until !== null) {
-                $dates[] = ['section', (int) $section->id, null, (string) get_section_name($course, $section),
-                    (int) $section->section, (bool) $section->visible, 'access_until', $until, true, 'update_section',
-                    'availability.until'];
+                $dates[] = array_merge(
+                    ['section', (int) $section->id, null, (string) $format->get_section_name($section),
+                        (int) $section->section, (bool) $section->visible, 'access_until', $until, true],
+                    $fix('update_section', 'availability.until')
+                );
             }
         }
         $activities = 0;
@@ -314,9 +339,10 @@ final class check_course_dates extends base_tool {
             }
             $activities++;
             // Only the types the course-building connection edits can be changed with update_activity.
-            $fixtool = activity_service::type_for($cm->modname) !== null ? 'update_activity' : null;
-            $row = ['activity', (int) $cm->id, (string) $cm->modname, (string) $cm->name, (int) $cm->sectionnum,
-                (bool) $cm->visible];
+            $editable = isset($usable['update_activity']) && activity_service::type_for($cm->modname) !== null;
+            $fixtool = $editable ? 'update_activity' : null;
+            $row = ['activity', (int) $cm->id, (string) $cm->modname, (string) $cm->get_formatted_name(),
+                (int) $cm->sectionnum, (bool) $cm->visible];
             $until = self::until($cm->availability, $unread);
             if ($until !== null) {
                 $dates[] = array_merge($row, ['access_until', $until, true, $fixtool, $fixtool ? 'availability.until' : null]);
@@ -353,10 +379,13 @@ final class check_course_dates extends base_tool {
                 // Only the methods the connection edits and that take an end of enrolment.
                 $canfix = in_array($instance->enrol, enrolment_service::TYPES, true)
                     && in_array($instance->enrol, ['self', 'courseinvitation'], true);
-                $dates[] = ['enrolment_method', (int) $instance->id, (string) $instance->enrol,
-                    $plugin ? (string) $plugin->get_instance_name($instance) : (string) $instance->enrol, null,
-                    (int) $instance->status === ENROL_INSTANCE_ENABLED, 'enrolment_end', (int) $instance->enrolenddate, true,
-                    $canfix ? 'update_enrolment_method' : null, $canfix ? 'settings.enrol_end' : null];
+                $dates[] = array_merge(
+                    ['enrolment_method', (int) $instance->id, (string) $instance->enrol,
+                        $plugin ? (string) $plugin->get_instance_name($instance) : (string) $instance->enrol, null,
+                        (int) $instance->status === ENROL_INSTANCE_ENABLED, 'enrolment_end', (int) $instance->enrolenddate,
+                        true],
+                    $canfix ? $fix('update_enrolment_method', 'settings.enrol_end') : [null, null]
+                );
             }
         }
 
@@ -396,7 +425,7 @@ final class check_course_dates extends base_tool {
         return new tool_result([
             'course' => [
                 'id' => (int) $course->id,
-                'full_name' => self::label((string) $course->fullname),
+                'full_name' => self::label($coursename),
                 'visible' => (bool) $course->visible,
                 'start_date' => self::iso((int) $course->startdate),
                 'end_date' => self::iso((int) $course->enddate),
