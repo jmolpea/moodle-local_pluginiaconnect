@@ -30,6 +30,18 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   less. The end date warned about is kept in the connection, is part of the export of a user's data and is
   deleted with the connection.
 
+### Privacy
+
+- New setting "Leave the person's name out of the connection details", off by default. "Get connection info",
+  which an assistant can call on its own, returns the full name of the connected person; with the setting on
+  it returns it empty, to the assistant and to the gateway that carries the answer. The definition of the
+  action does not change. It only affects that answer: the name still appears in the answers of other actions
+  where it is part of what was asked for (a list of participants, a forum post, a message). The consent page
+  says which of the two applies on the site, and the privacy registry and the README say that the name is
+  included unless the site left it out. With the setting off the consent page now says that the site tells
+  the assistant the person's name when it asks which account it is connected to; it used to say only that the
+  answers could include it.
+
 ## 0.5.1-dev (unreleased)
 
 Alpha. Not for production sites. Corrections after the internal audit of 22-12-2026. No table, setting,

@@ -280,8 +280,12 @@ final class consent_page implements \renderable, \templatable {
             'datanotice' => $provider !== ''
                 ? get_string('consent_datanotice_provider', $component, $provider)
                 : get_string('consent_datanotice', $component),
-            // What identifies the connection is a pseudonym; what travels in the answers may name the user.
-            'contentnotice' => get_string('consent_datanotice_content', $component),
+            // What identifies the connection is a pseudonym; what travels in the answers may name the user. The text
+            // follows the setting that withholds the name from the details of the connection (0.6.0).
+            'contentnotice' => get_string(
+                config::bool('hideownname') ? 'consent_datanotice_content_noname' : 'consent_datanotice_content',
+                $component
+            ),
             'gatewaynotice' => $isgateway ? get_string('consent_datanotice_gateway', $component) : '',
             'sitenotice' => config::string('sitenotice'),
             'hassitenotice' => config::string('sitenotice') !== '',

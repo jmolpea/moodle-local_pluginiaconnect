@@ -164,6 +164,7 @@ if ($hassiteconfig) {
                 'admin' => $str('showemails_admin'),
             ]
         ));
+        $checkbox('hideownname');
 
         // OAuth.
         $heading('oauth');
@@ -187,8 +188,8 @@ if ($hassiteconfig) {
         $bounded('refreshidlettl');
         $bounded('grantabsolutettl');
         $checkbox('revokeonpasswordchange');
-
         $checkbox('expirynotice');
+
         // Limits.
         $heading('limits');
         foreach (

@@ -169,6 +169,21 @@ final class mcp_tools_test extends \advanced_testcase {
         $this->assertArrayNotHasKey('email', $data);
         $this->assertArrayNotHasKey('user_id', $data);
 
+        // The site may leave the name out (0.6.0, off by default): the member stays, empty, the answer still fits
+        // the declared schema (run_tool checks it) and nothing else in it changes.
+        $this->assertSame(0, \local_pluginiaconnect\local\config::DEFAULTS['hideownname']);
+        set_config('hideownname', 1, 'local_pluginiaconnect');
+        $hidden = $this->run_tool($this->student, 'get_connection_info');
+        $this->assertSame('', $hidden->envelope['data']['user_full_name']);
+        // Each call of this test opens its own connection, so the date it ends may differ by a second.
+        $varies = ['user_full_name' => 1, 'connection_expires_at' => 1];
+        $this->assertSame(array_diff_key($data, $varies), array_diff_key($hidden->envelope['data'], $varies));
+        $this->assertStringNotContainsString($this->student->lastname, json_encode($hidden->envelope));
+        // Switched off again, the name is back.
+        set_config('hideownname', 0, 'local_pluginiaconnect');
+        $again = $this->run_tool($this->student, 'get_connection_info')->envelope['data'];
+        $this->assertSame(fullname($this->student), $again['user_full_name']);
+
         $write = $this->run_tool($this->teacher, 'get_connection_info', [], 'teacher', ['profile', 'content.write']);
         $this->assertSame('read_write', $write->envelope['data']['access_level']);
 

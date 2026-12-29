@@ -271,6 +271,19 @@ final class oauth_authorization_request_test extends \advanced_testcase {
         $data = (new consent_page($request, $teacher, ['teacher'], false, $action))->export_for_template($output);
         $this->assertSame(get_string('consent_datanotice_content', $component), $data['contentnotice']);
         $this->assertStringContainsString('your name', $data['contentnotice']);
+        $this->assertStringContainsString('this site tells the assistant your name', $data['contentnotice']);
+        // When the site leaves the name out of the details of the connection (0.6.0), the page says that, and
+        // still says that the answers to what the user asks for can name them.
+        set_config('hideownname', 1, $component);
+        $withheld = (new consent_page($request, $teacher, ['teacher'], false, $action))->export_for_template($output);
+        $this->assertSame(get_string('consent_datanotice_content_noname', $component), $withheld['contentnotice']);
+        $this->assertStringContainsString('does not tell the assistant your name', $withheld['contentnotice']);
+        $this->assertStringContainsString('they can include your name', $withheld['contentnotice']);
+        $this->assertSame(
+            array_diff_key($data, ['contentnotice' => 1, 'sesskey' => 1]),
+            array_diff_key($withheld, ['contentnotice' => 1, 'sesskey' => 1])
+        );
+        set_config('hideownname', 0, $component);
         $this->assertSame('', $data['gatewaynotice']);
         $html = $output->render_from_template('local_pluginiaconnect/consent', $data);
         $notice = strpos($html, 'data-region="pc-consent-data"');

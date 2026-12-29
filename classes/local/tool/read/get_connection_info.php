@@ -121,7 +121,9 @@ final class get_connection_info extends base_tool {
         return new tool_result([
             'site_name' => format_string($SITE->fullname, true, ['context' => \context_system::instance()]),
             'site_url' => $CFG->wwwroot,
-            'user_full_name' => fullname($call->user),
+            // The site may withhold the name (setting 'hideownname', 0.6.0, off by default). The member stays, empty:
+            // the definition of the tool, which the gateway serves from its own copy of the catalogue, does not change.
+            'user_full_name' => config::bool('hideownname') ? '' : fullname($call->user),
             'profile' => $call->grant->profile,
             'access_level' => $write ? 'read_write' : 'read',
             'scopes' => $call->grant->scopes,

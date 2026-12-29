@@ -112,7 +112,10 @@ the information returned. Retention is configurable (180 days by default).
 A connection is identified to the assistant, and to the gateway when it is used, by a pseudonymous
 identifier that is not the user ID. That is about the identity of the connection only. The answers
 to what the user asks for carry what the action returns, which can include the user's own name and
-personal data of other people the user is allowed to see on the site.
+personal data of other people the user is allowed to see on the site. "Get connection info", which an
+assistant can call on its own, returns the full name of the connected user; the setting "Leave the
+person's name out of the connection details" (off by default) sends it empty. It does not remove the
+name from the answers of other actions where it is part of what was asked for.
 
 The export of a user tells apart the dates of a connection and the dates of each of its tokens: when
 the connection was created, last used and closed, and the date it ends by itself; and, for each
