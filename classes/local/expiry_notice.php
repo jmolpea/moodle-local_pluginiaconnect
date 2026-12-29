@@ -33,9 +33,18 @@ use local_pluginiaconnect\local\oauth\token_service;
  * - one warning for each connection and end date: the end date warned about is kept in the connection
  *   ('timeexpirynotified') and a later end date (the connection was used again, so its idle date moved on) may be
  *   warned about again; the date of the connection never moves, so it is warned about once;
- * - when both ends fall inside the window only the date of the connection is announced;
- * - a connection, or a refresh token, whose whole life is not longer than WINDOW gets no warning: it would arrive
- *   with the connection itself;
+ * - lack of use is only announced when it is real: the refresh token was issued at least WINDOW ago and nothing
+ *   renewed it since. With an idle lifetime of little more than WINDOW, somebody who uses the assistant every other
+ *   day would otherwise be told again and again that the connection is unused; such a connection is warned about
+ *   later than WINDOW before its end, or not at all when the idle lifetime is not longer than WINDOW;
+ * - the end announced is the one that comes first: while a connection is about to be closed for lack of use, its
+ *   date, even if it is inside the window too, is not announced (the connection would be closed before it); it is
+ *   announced once the connection is used again;
+ * - a connection that was replaced gets no warning: when the same person has a newer connection that can be used,
+ *   with the same application, address and assistant, the old one runs out by itself and there is nothing the
+ *   person should do about it;
+ * - a connection whose whole life is not longer than WINDOW gets no warning: it would arrive with the connection
+ *   itself;
  * - only connections that can still be used ({@see token_service::usable_sql()}) of users who are neither deleted
  *   nor suspended, and only while the connector is switched on;
  * - at most MAX_PER_RUN warnings in one run, the nearest ends first; the rest go in the next run;
@@ -92,43 +101,82 @@ final class expiry_notice {
         global $DB;
         $limit = $now + self::WINDOW;
         $user = 'JOIN {user} u ON u.id = g.userid AND u.deleted = 0 AND u.suspended = 0';
-        $due = [];
 
-        // The date of the connection.
+        // Lack of use: the refresh token that keeps the connection alive was issued at least WINDOW ago, nothing
+        // renewed it since and it runs out before the date of the connection. The ones already warned about are
+        // read too: while such a connection is not used again, it ends on that date and not on its own.
+        [$replaced, $params] = self::replaced_sql('g', 'ir', $now);
+        $sql = "SELECT t.id AS tokenid, g.id, g.userid, g.clientid, g.timeexpirynotified, t.timeexpires AS endtime
+                  FROM {local_pluginiaconnect_grant} g
+                  $user
+                  JOIN {local_pluginiaconnect_token} t ON t.grantid = g.id
+                 WHERE g.status = 1 AND g.timeabsoluteexpiry > t.timeexpires
+                       AND t.type = 'refresh' AND t.timerevoked IS NULL AND (t.timeused IS NULL OR t.timeused = 0)
+                       AND t.timeexpires > :now AND t.timeexpires <= :limit
+                       AND t.timecreated <= :unusedsince
+                       AND NOT $replaced";
+        $params += ['now' => $now, 'limit' => $limit, 'unusedsince' => $now - self::WINDOW];
+        $idle = [];
+        foreach ($DB->get_records_sql($sql, $params) as $record) {
+            $grantid = (int) $record->id;
+            // Should a connection ever hold two such tokens, the one that lasts longer decides when it ends.
+            if (!isset($idle[$grantid]) || (int) $idle[$grantid]->endtime < (int) $record->endtime) {
+                $idle[$grantid] = $record;
+            }
+        }
+
+        $due = [];
+        foreach ($idle as $grantid => $record) {
+            if ($record->timeexpirynotified === null || (int) $record->timeexpirynotified < (int) $record->endtime) {
+                $due[$grantid] = self::item($record, self::REASON_IDLE);
+            }
+        }
+
+        // The date of the connection, unless lack of use is about to close it first.
         [$usable, $params] = token_service::usable_sql('g', 'dt', $now);
+        [$replaced, $replacedparams] = self::replaced_sql('g', 'dr', $now);
         $sql = "SELECT g.id, g.userid, g.clientid, g.timeabsoluteexpiry AS endtime
                   FROM {local_pluginiaconnect_grant} g
                   $user
                  WHERE g.status = 1 AND g.timeabsoluteexpiry > :now AND g.timeabsoluteexpiry <= :limit
                        AND g.timeabsoluteexpiry - g.timecreated > :window
                        AND (g.timeexpirynotified IS NULL OR g.timeexpirynotified < g.timeabsoluteexpiry)
-                       AND $usable";
-        $params += ['now' => $now, 'limit' => $limit, 'window' => self::WINDOW];
+                       AND $usable
+                       AND NOT $replaced";
+        $params += $replacedparams + ['now' => $now, 'limit' => $limit, 'window' => self::WINDOW];
         foreach ($DB->get_records_sql($sql, $params) as $record) {
-            $due[(int) $record->id] = self::item($record, self::REASON_DATE);
-        }
-
-        // Lack of use: the refresh token that keeps the connection alive runs out before the date of the connection.
-        $sql = "SELECT t.id AS tokenid, g.id, g.userid, g.clientid, t.timeexpires AS endtime
-                  FROM {local_pluginiaconnect_grant} g
-                  $user
-                  JOIN {local_pluginiaconnect_token} t ON t.grantid = g.id
-                 WHERE g.status = 1 AND g.timeabsoluteexpiry > :limit
-                       AND t.type = 'refresh' AND t.timerevoked IS NULL AND (t.timeused IS NULL OR t.timeused = 0)
-                       AND t.timeexpires > :now AND t.timeexpires <= :tokenlimit
-                       AND t.timeexpires - t.timecreated > :window
-                       AND (g.timeexpirynotified IS NULL OR g.timeexpirynotified < t.timeexpires)";
-        $params = ['now' => $now, 'limit' => $limit, 'tokenlimit' => $limit, 'window' => self::WINDOW];
-        foreach ($DB->get_records_sql($sql, $params) as $record) {
-            $grantid = (int) $record->id;
-            // Should a connection ever hold two such tokens, the one that lasts longer decides when it ends.
-            if (!isset($due[$grantid]) || $due[$grantid]->end < (int) $record->endtime) {
-                $due[$grantid] = self::item($record, self::REASON_IDLE);
+            if (!isset($idle[(int) $record->id])) {
+                $due[(int) $record->id] = self::item($record, self::REASON_DATE);
             }
         }
 
         usort($due, static fn(\stdClass $a, \stdClass $b): int => [$a->end, $a->grantid] <=> [$b->end, $b->grantid]);
         return $due;
+    }
+
+    /**
+     * SQL condition that tells whether a connection was replaced: the same person has a newer connection that can be
+     * used now, with the same application, the same address (so the same kind of connection) and the same assistant.
+     * Connecting again leaves the old connection as it was, with its refresh token never exchanged again, until it
+     * runs out by itself.
+     *
+     * @param string $alias Alias of the grant table in the query.
+     * @param string $prefix Prefix of the named parameters, unique in the query.
+     * @param int $now Current time.
+     * @return array [sql, params]
+     */
+    private static function replaced_sql(string $alias, string $prefix, int $now): array {
+        [$usable, $params] = token_service::usable_sql('ng', $prefix . 'u', $now);
+        $sql = "EXISTS (SELECT 1
+                          FROM {local_pluginiaconnect_grant} ng
+                         WHERE ng.userid = {$alias}.userid AND ng.clientid = {$alias}.clientid
+                               AND ng.resource = {$alias}.resource
+                               AND (ng.actorid = {$alias}.actorid OR (ng.actorid IS NULL AND {$alias}.actorid IS NULL))
+                               AND ng.status = 1 AND ng.timeabsoluteexpiry > :{$prefix}now
+                               AND (ng.timecreated > {$alias}.timecreated
+                                    OR (ng.timecreated = {$alias}.timecreated AND ng.id > {$alias}.id))
+                               AND $usable)";
+        return [$sql, $params + [$prefix . 'now' => $now]];
     }
 
     /**

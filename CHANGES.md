@@ -29,6 +29,13 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   rest in the next), never to suspended or deleted users, and not for connections whose whole life is a week or
   less. The end date warned about is kept in the connection, is part of the export of a user's data and is
   deleted with the connection.
+  When both ends fall inside that week, the one that comes first is announced, with its own text; the date of
+  the connection is announced later, if the connection is used again.
+  Lack of use is only announced once the connection has really gone a week without being used: with a
+  "Connection idle time" shorter than two weeks that warning arrives less than a week ahead, and with a week
+  or less it is not sent.
+  A connection that the person replaced, by connecting the same assistant again from the same application,
+  gets no warning while the newer connection can be used: it runs out by itself and there is nothing to do.
 
 ### Privacy
 

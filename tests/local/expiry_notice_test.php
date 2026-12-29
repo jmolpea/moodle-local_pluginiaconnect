@@ -120,13 +120,16 @@ final class expiry_notice_test extends \advanced_testcase {
         $outside = $this->connection($ana, $old, $now + $window + 1, $now + $window + 1);
         // Unused: the refresh token runs out in two days and the date of the connection is months away.
         $idle = $this->connection($ana, $now - 28 * DAYSECS, $now + 100 * DAYSECS, $now + 2 * DAYSECS);
-        // Both inside the window: only the date of the connection is announced.
+        // Both inside the window: the one that comes first is announced, which is the lack of use.
         $both = $this->connection($ana, $old, $now + 5 * DAYSECS, $now + DAYSECS);
         // In use: its refresh token is fresh.
         $inuse = $this->connection($ana, $now - HOURSECS, $now + 100 * DAYSECS, $now + 30 * DAYSECS);
         // A connection that lasts a week or less, and a refresh token that does, get no warning.
         $short = $this->connection($ana, $now - DAYSECS, $now - DAYSECS + $window, $now - DAYSECS + $window);
         $shorttoken = $this->connection($ana, $now - DAYSECS, $now + 100 * DAYSECS, $now + DAYSECS);
+        // An idle lifetime of eight days and somebody who used the assistant two days ago: the refresh token runs
+        // out inside the window, but the connection is not unused. It is, once a week has passed without use.
+        $everyotherday = $this->connection($ana, $now - 2 * DAYSECS, $now + 100 * DAYSECS, $now + 6 * DAYSECS);
         // Already over, revoked, or with no key left: nothing to warn about.
         $over = $this->connection($ana, $old, $now, $now);
         $revoked = $this->connection($ana, $old, $now + DAYSECS, $now + DAYSECS);
@@ -144,15 +147,119 @@ final class expiry_notice_test extends \advanced_testcase {
 
         $due = expiry_notice::due($now);
         $this->assertSame(
-            [[$idle, 'idle', $now + 2 * DAYSECS], [$date, 'date', $now + 3 * DAYSECS], [$both, 'date', $now + 5 * DAYSECS],
+            [[$both, 'idle', $now + DAYSECS], [$idle, 'idle', $now + 2 * DAYSECS], [$date, 'date', $now + 3 * DAYSECS],
                 [$atlimit, 'date', $now + $window]],
             array_map(static fn(\stdClass $item): array => [$item->grantid, $item->reason, $item->end], $due)
         );
-        foreach ([$outside, $inuse, $short, $shorttoken, $over, $revoked, $dead, $accessonly] as $grantid) {
+        foreach ([$outside, $inuse, $short, $shorttoken, $everyotherday, $over, $revoked, $dead, $accessonly] as $grantid) {
             $this->assertNotContains($grantid, array_column($due, 'grantid'));
         }
         // A second later the one that was just outside is due as well.
         $this->assertContains($outside, array_column(expiry_notice::due($now + 1), 'grantid'));
+        // Lack of use is real once the refresh token has gone a week without being renewed: one second before it is
+        // not, at that second it is.
+        $week = array_column(expiry_notice::due($now + 5 * DAYSECS - 1), 'grantid');
+        $this->assertNotContains($everyotherday, $week);
+        $later = array_column(expiry_notice::due($now + 5 * DAYSECS), 'reason', 'grantid');
+        $this->assertSame('idle', $later[$everyotherday] ?? null);
+    }
+
+    /**
+     * When lack of use would close the connection before its date, the lack of use is what is announced, with its
+     * own text; the date is announced only once the connection has been used again.
+     */
+    public function test_the_end_that_comes_first_is_announced(): void {
+        global $DB;
+        set_config('expirynotice', 1, 'local_pluginiaconnect');
+        $user = $this->getDataGenerator()->create_user();
+        $now = time();
+        $grantid = $this->connection((int) $user->id, $now - 100 * DAYSECS, $now + 5 * DAYSECS, $now + DAYSECS);
+        $this->preventResetByRollback();
+        $sink = $this->redirectMessages();
+
+        $this->assertSame(1, expiry_notice::run($now));
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertStringContainsString('lack of use', reset($messages)->fullmessage);
+        $this->assertStringNotContainsString('do not have to do anything now', reset($messages)->fullmessage);
+        $this->assertEquals($now + DAYSECS, $DB->get_field(self::GRANT, 'timeexpirynotified', ['id' => $grantid]));
+        $sink->clear();
+        // Not used: nothing else is announced; the connection will be closed on the date already given.
+        $this->assertSame(0, expiry_notice::run($now + HOURSECS));
+        $this->assertCount(0, $sink->get_messages());
+
+        // Used again: the new refresh token lasts until the date of the connection, which is announced now.
+        $DB->set_field(self::TOKEN, 'timeused', $now + 2 * HOURSECS, ['grantid' => $grantid, 'type' => 'refresh']);
+        $DB->insert_record(self::TOKEN, (object) [
+            'grantid' => $grantid, 'type' => 'refresh', 'tokenhash' => hash('sha256', random_string(40)),
+            'timeexpires' => $now + 5 * DAYSECS, 'timecreated' => $now + 2 * HOURSECS, 'timelastused' => 0,
+        ]);
+        $this->assertSame(1, expiry_notice::run($now + 3 * HOURSECS));
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertStringContainsString('approved again', reset($messages)->fullmessage);
+        $this->assertEquals($now + 5 * DAYSECS, $DB->get_field(self::GRANT, 'timeexpirynotified', ['id' => $grantid]));
+        $sink->close();
+    }
+
+    /**
+     * Somebody who connected the same assistant again keeps the old connection, never used again, until it runs out.
+     * Nothing is said about it: the advice to use it could not be followed, the assistant uses the new one.
+     */
+    public function test_a_replaced_connection_is_not_warned_about(): void {
+        global $DB;
+        set_config('expirynotice', 1, 'local_pluginiaconnect');
+        $generator = $this->getDataGenerator();
+        $ana = (int) $generator->create_user()->id;
+        $ben = (int) $generator->create_user()->id;
+        $now = time();
+        $client = integration_records::client();
+        $other = integration_records::client();
+        $unused = fn(int $userid, int $clientid): int =>
+            $this->connection($userid, $now - 28 * DAYSECS, $now + 100 * DAYSECS, $now + 2 * DAYSECS, $clientid);
+        $fresh = fn(int $userid, int $clientid): int =>
+            $this->connection($userid, $now - DAYSECS, $now + 100 * DAYSECS, $now + 29 * DAYSECS, $clientid);
+
+        // Replaced: same person, application, address and assistant, and the new one can be used.
+        $replaced = $unused($ana, $client);
+        $new = $fresh($ana, $client);
+        // The same goes for the one that reaches its date, here with a third application.
+        $third = integration_records::client();
+        $replaceddate = $this->connection($ana, $now - 177 * DAYSECS, $now + 3 * DAYSECS, $now + 3 * DAYSECS, $third);
+        $newdate = $fresh($ana, $third);
+        // Not replaced: the newer connection is of another application, of another person, to another address (the
+        // extended connection is a different one), of another assistant, or it can no longer be used.
+        $otherclient = $unused($ana, $other);
+        $otherperson = $unused($ben, $client);
+        $otheraddress = $unused($ana, $client);
+        $DB->set_field(self::GRANT, 'resource', 'https://www.example.com/moodle/local/pluginiaconnect/mcp_extended.php', [
+            'id' => $otheraddress,
+        ]);
+        $otherassistant = $unused($ana, $client);
+        $DB->set_field(self::GRANT, 'actorid', 'chatgpt', ['id' => $otherassistant]);
+
+        $due = array_column(expiry_notice::due($now), 'reason', 'grantid');
+        $this->assertArrayNotHasKey($replaced, $due);
+        $this->assertArrayNotHasKey($replaceddate, $due);
+        $this->assertArrayNotHasKey($new, $due);
+        $this->assertArrayNotHasKey($newdate, $due);
+        $this->assertSame(
+            [$otherclient => 'idle', $otherperson => 'idle', $otheraddress => 'idle', $otherassistant => 'idle'],
+            array_intersect_key($due, array_flip([$otherclient, $otherperson, $otheraddress, $otherassistant]))
+        );
+        $this->assertCount(4, $due);
+
+        // The new connections are disconnected: the old ones are the ones left, and they are warned about.
+        $DB->set_field_select(self::GRANT, 'status', 0, 'id IN (?, ?)', [$new, $newdate]);
+        $due = array_column(expiry_notice::due($now), 'reason', 'grantid');
+        $this->assertSame('idle', $due[$replaced] ?? null);
+        $this->assertSame('date', $due[$replaceddate] ?? null);
+        // The same when they are still open but have no key left.
+        $DB->set_field_select(self::GRANT, 'status', 1, 'id IN (?, ?)', [$new, $newdate]);
+        $DB->set_field_select(self::TOKEN, 'timeexpires', $now - 5, 'grantid IN (?, ?)', [$new, $newdate]);
+        $due = array_column(expiry_notice::due($now), 'reason', 'grantid');
+        $this->assertSame('idle', $due[$replaced] ?? null);
+        $this->assertSame('date', $due[$replaceddate] ?? null);
     }
 
     /**
@@ -169,7 +276,8 @@ final class expiry_notice_test extends \advanced_testcase {
         $now = time();
         $date = $this->connection((int) $ana->id, $now - 100 * DAYSECS, $now + 3 * DAYSECS, $now + 3 * DAYSECS, $client);
         $idle = $this->connection((int) $ben->id, $now - 28 * DAYSECS, $now + 100 * DAYSECS, $now + 2 * DAYSECS, $client);
-        $untouched = $this->connection((int) $ben->id, $now - HOURSECS, $now + 100 * DAYSECS, $now + 60 * DAYSECS, $client);
+        // In use, with another application (with the same one it would replace the unused connection).
+        $untouched = $this->connection((int) $ben->id, $now - HOURSECS, $now + 100 * DAYSECS, $now + 60 * DAYSECS);
         $this->preventResetByRollback();
         $sink = $this->redirectMessages();
 
@@ -241,13 +349,16 @@ final class expiry_notice_test extends \advanced_testcase {
         $user = (int) $this->getDataGenerator()->create_user()->id;
         $client = integration_records::client();
         $first = $this->connection($user, $now - 100 * DAYSECS, $now + DAYSECS, $now + DAYSECS, $client);
-        // 201 more rows with the same dates, written directly: the nearest end goes first, the last one waits.
+        // 200 more rows with the same dates, written directly: the nearest end goes first, the last one waits. Each
+        // one is of a different assistant, so that none replaces another.
         $grant = $DB->get_record(self::GRANT, ['id' => $first], '*', MUST_EXIST);
         $token = $DB->get_record(self::TOKEN, ['grantid' => $first, 'type' => 'refresh'], '*', MUST_EXIST);
         unset($grant->id, $token->id);
         $grant->timeabsoluteexpiry = $now + 2 * DAYSECS;
+        $token->timeexpires = $now + 2 * DAYSECS;
         $last = 0;
         for ($i = 0; $i < expiry_notice::MAX_PER_RUN; $i++) {
+            $grant->actorid = 'assistant' . $i;
             $last = (int) $DB->insert_record(self::GRANT, $grant);
             $token->grantid = $last;
             $token->tokenhash = hash('sha256', 'cap' . $i);
