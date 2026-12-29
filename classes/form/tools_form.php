@@ -35,7 +35,9 @@ require_once($CFG->libdir . '/formslib.php');
  */
 class tools_form extends \moodleform {
     /**
-     * Defines the form. Custom data: rows, as {@see \local_pluginiaconnect\local\tools_matrix::rows()} returns them.
+     * Defines the form. Custom data: rows, as {@see \local_pluginiaconnect\local\tools_matrix::rows()} returns them,
+     * and optionally draft, [cells, approvals] as {@see \local_pluginiaconnect\local\tools_matrix::overlay()} returns
+     * them: choices that came back from the review page without being saved, shown instead of the saved values.
      *
      * @return void
      */
@@ -61,7 +63,14 @@ class tools_form extends \moodleform {
                 $this->add_tool($row);
             }
         }
-        $this->add_action_buttons(false, get_string('savechanges'));
+        // The button "Save changes" stays first (it is what the Enter key sends); the second button saves nothing
+        // and shows what would change (0.6.0).
+        $buttons = [
+            $mform->createElement('submit', 'submitbutton', get_string('savechanges')),
+            $mform->createElement('submit', 'comparebutton', get_string('tools_compare', $component)),
+        ];
+        $mform->addGroup($buttons, 'buttonar', '', [' '], false);
+        $mform->closeHeaderBefore('buttonar');
     }
 
     /**
@@ -93,8 +102,9 @@ class tools_form extends \moodleform {
             );
         }
         $mform->addGroup($cells, "group_{$name}", s($row['title']), ' ', false);
+        [$draftcells, $draftapprovals] = $this->_customdata['draft'] ?? [[], []];
         foreach ($row['cells'] as $profile => $enabled) {
-            $mform->setDefault("cell_{$name}_{$profile}", $enabled ? 1 : 0);
+            $mform->setDefault("cell_{$name}_{$profile}", ($draftcells[$name][$profile] ?? $enabled) ? 1 : 0);
         }
         $mform->addElement('static', "details_{$name}", '', $details);
 
@@ -109,7 +119,8 @@ class tools_form extends \moodleform {
                 get_string('tools_approval', $component, s($row['title'])),
                 $modes
             );
-            $mform->setDefault("approval_{$name}", $row['approval']);
+            $draft = $draftapprovals[$name] ?? null;
+            $mform->setDefault("approval_{$name}", in_array($draft, $row['modes'], true) ? $draft : $row['approval']);
         }
     }
 

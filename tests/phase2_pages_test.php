@@ -599,6 +599,139 @@ final class phase2_pages_test extends \advanced_testcase {
     }
 
     /**
+     * "See what changes before saving" (0.6.0): the comparison lists exactly what saving would write, in the three
+     * groups the page shows, and writes nothing. Saving afterwards changes that and nothing else.
+     */
+    public function test_tools_matrix_comparison_changes_nothing_and_matches_what_is_saved(): void {
+        global $DB, $PAGE;
+        $this->setAdminUser();
+        tool_registry::set_test_tools(['write_probe' => \local_pluginiaconnect_write_probe::class]);
+        $component = 'local_pluginiaconnect';
+        $stored = static fn(): array => $DB->get_records_menu('config_plugins', ['plugin' => $component], 'name', 'name, value');
+
+        // What is saved compared with itself: no change, and the same fingerprint every time.
+        [$cells, $approvals] = tools_matrix::overlay();
+        $this->assertSame(['cells' => [], 'approvals' => []], tools_matrix::diff($cells, $approvals));
+        $basis = tools_matrix::fingerprint();
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $basis);
+        $this->assertSame($basis, tools_matrix::fingerprint());
+        $this->assertSame('confirm', $approvals['write_probe']);
+        $this->assertArrayNotHasKey('list_my_courses', $approvals);
+
+        // Four choices: one action off for a profile, one on for two profiles, one extra step tightened.
+        $cells['list_my_courses']['student'] = false;
+        $cells['write_probe']['teacher'] = true;
+        $cells['write_probe']['manager'] = true;
+        $approvals['write_probe'] = 'approval';
+        // And what the catalogue does not allow: it is in neither the comparison nor what is saved.
+        $cells['write_probe']['student'] = true;
+        $cells['run_sql'] = ['admin' => true];
+        $approvals['run_sql'] = 'none';
+        $before = $stored();
+        $diff = tools_matrix::diff($cells, $approvals);
+        $this->assertEqualsCanonicalizing([
+            ['tool' => 'list_my_courses', 'profile' => 'student', 'enabled' => false],
+            ['tool' => 'write_probe', 'profile' => 'teacher', 'enabled' => true],
+            ['tool' => 'write_probe', 'profile' => 'manager', 'enabled' => true],
+        ], $diff['cells']);
+        $this->assertSame([['tool' => 'write_probe', 'from' => 'confirm', 'to' => 'approval']], $diff['approvals']);
+        // A weaker extra step than the action requires is not a change.
+        $this->assertSame([], tools_matrix::diff($cells, ['write_probe' => 'none'] + $approvals)['approvals']);
+        // Comparing wrote nothing.
+        $this->assertSame($before, $stored());
+        $this->assertSame($basis, tools_matrix::fingerprint());
+        $this->assertTrue(site_policy::is_tool_enabled('list_my_courses', 'student'));
+
+        // The review page carries only the changes; put back on what is saved they give the same comparison.
+        $changes = tools_matrix::changes($diff);
+        $this->assertSame([
+            'cells' => ['list_my_courses' => ['student' => 0], 'write_probe' => ['teacher' => 1, 'manager' => 1]],
+            'approvals' => ['write_probe' => 'approval'],
+        ], $changes);
+        [$again, $againapprovals] = tools_matrix::overlay(json_decode(json_encode($changes), true));
+        $this->assertEquals($diff, tools_matrix::diff($again, $againapprovals));
+        // Whatever else a request carries is dropped.
+        [$odd, $oddapprovals] = tools_matrix::overlay([
+            'cells' => ['run_sql' => ['admin' => 1], 'write_probe' => ['student' => 1, 'teacher' => ['x']], 'x' => 'y'],
+            'approvals' => ['list_my_courses' => 'none', 'run_sql' => 'none', 'write_probe' => ['approval']],
+            'other' => 1,
+        ]);
+        $this->assertSame(['cells' => [], 'approvals' => []], tools_matrix::diff($odd, $oddapprovals));
+        $this->assertSame(tools_matrix::overlay(), tools_matrix::overlay(['cells' => 'x', 'approvals' => 5]));
+
+        // The page: three groups, one line for each action, the two buttons, the changes and the fingerprint.
+        $PAGE->set_url('/local/pluginiaconnect/admin/tools.php');
+        $output = $PAGE->get_renderer('core');
+        $url = new \moodle_url('/local/pluginiaconnect/admin/tools.php');
+        $data = (new \local_pluginiaconnect\output\tools_review($diff, $url))->export_for_template($output);
+        $this->assertSame(get_string('tools_review_intro', $component, 4), $data['intro']);
+        $this->assertFalse($data['stale']);
+        $this->assertCount(1, $data['on']);
+        $this->assertSame('write_probe', $data['on'][0]['name']);
+        $this->assertTrue($data['on'][0]['write']);
+        $this->assertSame('For: Teacher, Manager', $data['on'][0]['profiles']);
+        $this->assertSame(get_string('tools_review_on', $component, 1), $data['onheading']);
+        $this->assertCount(1, $data['off']);
+        $this->assertSame('For: Student', $data['off'][0]['profiles']);
+        $this->assertFalse($data['off'][0]['write']);
+        $this->assertSame('From "Confirmation in two steps" to "Approval on this site".', $data['approvals'][0]['change']);
+        $this->assertSame($changes, json_decode($data['changes'], true));
+        $this->assertSame($basis, $data['basis']);
+        $html = $output->render_from_template('local_pluginiaconnect/tools_review', $data);
+        $this->assertStringContainsString('name="review" value="apply"', $html);
+        $this->assertStringContainsString('name="review" value="edit"', $html);
+        $this->assertStringContainsString('name="basis" value="' . $basis . '"', $html);
+        $this->assertStringContainsString(s($data['changes']), $html);
+        $this->assertStringContainsString('Nothing has been saved yet', $html);
+        $this->assertStringNotContainsString('alert-warning', $html);
+        $this->assertStringNotContainsString('[[', $html);
+        $stale = (new \local_pluginiaconnect\output\tools_review($diff, $url, true))->export_for_template($output);
+        $this->assertStringContainsString(
+            get_string('tools_review_stale', $component),
+            $output->render_from_template('local_pluginiaconnect/tools_review', $stale)
+        );
+        $this->assertSame($before, $stored());
+
+        // The form offers the comparison next to "Save changes", and shows choices that came back unsaved.
+        $form = new \local_pluginiaconnect\form\tools_form(
+            $url,
+            ['rows' => tools_matrix::rows(), 'draft' => [$again, $againapprovals]]
+        );
+        $rendered = $form->render();
+        $this->assertMatchesRegularExpression('/<input[^>]*name="submitbutton"[^>]*value="Save changes"/', $rendered);
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*name="comparebutton"[^>]*value="' . preg_quote(get_string('tools_compare', $component), '/') . '"/',
+            $rendered
+        );
+        $this->assertLessThan(strpos($rendered, 'name="comparebutton"'), strpos($rendered, 'name="submitbutton"'));
+        $checked = static function (string $html, string $cell): bool {
+            preg_match('/<input[^>]*type="checkbox"[^>]*name="' . $cell . '"[^>]*>/', $html, $match);
+            return str_contains($match[0] ?? '', 'checked');
+        };
+        $this->assertTrue($checked($rendered, 'cell_write_probe_teacher'));
+        $this->assertFalse($checked($rendered, 'cell_write_probe_admin'));
+        $this->assertFalse($checked($rendered, 'cell_list_my_courses_student'));
+        $this->assertTrue($checked($rendered, 'cell_list_my_courses_teacher'));
+        $plain = (new \local_pluginiaconnect\form\tools_form($url, ['rows' => tools_matrix::rows()]))->render();
+        $this->assertFalse($checked($plain, 'cell_write_probe_teacher'));
+        $this->assertTrue($checked($plain, 'cell_list_my_courses_student'));
+        $this->assertSame($before, $stored());
+
+        // Saving writes what the comparison listed: the same number, and then nothing is left to change.
+        $this->assertSame(4, tools_matrix::save($again, $againapprovals));
+        $this->assertFalse(site_policy::is_tool_enabled('list_my_courses', 'student'));
+        $this->assertTrue(site_policy::is_tool_enabled('write_probe', 'manager'));
+        $this->assertFalse(site_policy::is_tool_enabled('write_probe', 'admin'));
+        $this->assertSame(tool_requirement::APPROVAL_APPROVAL, site_policy::approval_mode('write_probe', null));
+        $this->assertNotSame($basis, tools_matrix::fingerprint());
+        $this->assertSame(['cells' => [], 'approvals' => []], tools_matrix::diff($again, $againapprovals));
+        $this->assertEqualsCanonicalizing(
+            ['tool_list_my_courses_student', 'tool_write_probe_teacher', 'tool_write_probe_manager', 'approval_write_probe'],
+            array_keys(array_diff_assoc($stored(), $before))
+        );
+    }
+
+    /**
      * Saving the matrix refreshes cached eligibility, because tools decide which scopes a consent can grant.
      */
     public function test_tools_matrix_purges_caches(): void {

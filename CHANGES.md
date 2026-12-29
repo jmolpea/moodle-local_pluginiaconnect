@@ -53,6 +53,13 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   switched on. It is a warning, not an error: calls of an assistant are checked against the dates at the moment
   of the call whatever the tasks do. The row "Cron" now says what depends on it. The row is information and is
   always shown.
+- "Actions by profile" has a second button, "See what changes before saving". It saves nothing: it shows the
+  actions that would be switched on and off, with the profiles that gain or lose each one, and the extra steps
+  that would change, compared with what is saved at that moment. From there the administrator saves exactly
+  those changes or goes back to the form with them still chosen. If somebody else saved in the meantime, the
+  comparison is shown again instead of saving. The comparison and the saving use the same calculation, so
+  what is listed is what is written. "Save changes" works as before; nothing changes for who does not press
+  the new button.
 
 ## 0.5.1-dev (unreleased)
 

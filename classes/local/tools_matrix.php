@@ -95,36 +95,119 @@ final class tools_matrix {
      * @return int Number of settings that changed.
      */
     public static function save(array $cells, array $approvals): int {
-        $changed = 0;
+        // What the review page shows and what is written come from the same comparison.
+        $diff = self::diff($cells, $approvals);
+        foreach ($diff['cells'] as $cell) {
+            set_config("tool_{$cell['tool']}_{$cell['profile']}", $cell['enabled'] ? 1 : 0, config::COMPONENT);
+        }
+        foreach ($diff['approvals'] as $approval) {
+            set_config("approval_{$approval['tool']}", $approval['to'], config::COMPONENT);
+        }
+        $changed = count($diff['cells']) + count($diff['approvals']);
+        if ($changed) {
+            // Tool availability decides which scopes a consent can grant: drop every cached answer.
+            callbacks::policy_changed();
+        }
+        return $changed;
+    }
+
+    /**
+     * What saving a matrix would change, without changing anything (0.6.0: "See what changes before saving").
+     *
+     * The rules are the ones of {@see self::save()}, which writes exactly this: unknown tools, profiles below the
+     * minimum of a tool and approval modes below the catalogue minimum are ignored, and a cell that is not sent
+     * counts as switched off.
+     *
+     * @param array $cells Tool name => [profile => bool].
+     * @param array $approvals Tool name => approval mode, for write tools.
+     * @return array ['cells' => [[tool, profile, enabled (bool, the new value)], ...],
+     *               'approvals' => [[tool, from, to], ...]], in the order of the catalogue.
+     */
+    public static function diff(array $cells, array $approvals): array {
+        $diff = ['cells' => [], 'approvals' => []];
         foreach (tool_registry::all() as $name => $class) {
             $requirement = $class::requirement();
             foreach (profile::all() as $profile) {
                 if (!profile::at_least($profile, $requirement->profile)) {
                     continue;
                 }
-                $new = empty($cells[$name][$profile]) ? 0 : 1;
-                if ((int) site_policy::is_tool_enabled($name, $profile) !== $new) {
-                    set_config("tool_{$name}_{$profile}", $new, config::COMPONENT);
-                    $changed++;
+                $new = !empty($cells[$name][$profile]);
+                if (site_policy::is_tool_enabled($name, $profile) !== $new) {
+                    $diff['cells'][] = ['tool' => $name, 'profile' => $profile, 'enabled' => $new];
                 }
             }
             if (!$requirement->write) {
                 continue;
             }
             $mode = $approvals[$name] ?? null;
-            if (
-                is_string($mode) && in_array($mode, self::allowed_modes($requirement->approval), true)
-                && $mode !== self::stored_approval($name, $requirement->approval)
-            ) {
-                set_config("approval_{$name}", $mode, config::COMPONENT);
-                $changed++;
+            $stored = self::stored_approval($name, $requirement->approval);
+            if (is_string($mode) && in_array($mode, self::allowed_modes($requirement->approval), true) && $mode !== $stored) {
+                $diff['approvals'][] = ['tool' => $name, 'from' => $stored, 'to' => $mode];
             }
         }
-        if ($changed) {
-            // Tool availability decides which scopes a consent can grant: drop every cached answer.
-            callbacks::policy_changed();
+        return $diff;
+    }
+
+    /**
+     * The saved matrix in the shape {@see self::save()} takes, optionally with some changes on top.
+     *
+     * The review page carries only the changes it showed; this puts them back on what is saved now. Whatever is
+     * not a known tool, an existing cell or the approval mode of a write tool is dropped here, and save() applies
+     * its own rules after that.
+     *
+     * @param array $changes ['cells' => [tool => [profile => 0|1]], 'approvals' => [tool => mode]]; both optional.
+     * @return array [cells, approvals]
+     */
+    public static function overlay(array $changes = []): array {
+        $cells = [];
+        $approvals = [];
+        foreach (self::rows() as $row) {
+            $name = $row['name'];
+            $cells[$name] = $row['cells'];
+            if ($row['write']) {
+                $approvals[$name] = $row['approval'];
+            }
         }
-        return $changed;
+        foreach (is_array($changes['cells'] ?? null) ? $changes['cells'] : [] as $name => $profiles) {
+            foreach (is_array($profiles) ? $profiles : [] as $profile => $enabled) {
+                if (isset($cells[$name][$profile]) && is_scalar($enabled)) {
+                    $cells[$name][$profile] = !empty($enabled);
+                }
+            }
+        }
+        foreach (is_array($changes['approvals'] ?? null) ? $changes['approvals'] : [] as $name => $mode) {
+            if (isset($approvals[$name]) && is_string($mode)) {
+                $approvals[$name] = $mode;
+            }
+        }
+        return [$cells, $approvals];
+    }
+
+    /**
+     * The changes of a comparison in the shape {@see self::overlay()} takes, as the review page carries them.
+     *
+     * @param array $diff Result of {@see self::diff()}.
+     * @return array ['cells' => [tool => [profile => 0|1]], 'approvals' => [tool => mode]]
+     */
+    public static function changes(array $diff): array {
+        $changes = ['cells' => [], 'approvals' => []];
+        foreach ($diff['cells'] as $cell) {
+            $changes['cells'][$cell['tool']][$cell['profile']] = $cell['enabled'] ? 1 : 0;
+        }
+        foreach ($diff['approvals'] as $approval) {
+            $changes['approvals'][$approval['tool']] = $approval['to'];
+        }
+        return $changes;
+    }
+
+    /**
+     * Fingerprint of what is saved now. The review page keeps the one it compared with: if somebody else saved in
+     * the meantime the comparison is shown again instead of saving over a state the administrator did not see.
+     *
+     * @return string
+     */
+    public static function fingerprint(): string {
+        return hash('sha256', json_encode(self::overlay()));
     }
 
     /**
