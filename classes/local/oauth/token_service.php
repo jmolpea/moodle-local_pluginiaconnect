@@ -384,6 +384,38 @@ final class token_service {
     }
 
     /**
+     * SQL condition that tells whether a connection still has something to work with: an access token that has not
+     * run out, a refresh token that has not run out and was not exchanged yet, or a change waiting for the approval of
+     * the user inside the site (approve.php applies it with the session of the user, without any token; a change that
+     * waits for a confirmation does not count, because the assistant confirms it with a call and needs a token).
+     *
+     * A connection without any of them is over even though its date has not come: the assistant cannot call with it
+     * and cannot renew it; the user has to connect again. This happens when a connection is left unused for longer
+     * than the idle lifetime of its refresh token (setting 'refreshidlettl'), or, for a connection without the
+     * 'offline_access' scope, when its only access token runs out.
+     *
+     * The comparisons are the ones of authenticate() and refresh(): at the very second of its expiry a token is over.
+     * A rotation issues the new pair in the same transaction that marks the old refresh token as used, so a
+     * connection in use never fails this test.
+     *
+     * @param string $alias Alias of the grant table in the query.
+     * @param string $prefix Prefix of the named parameters, unique in the query.
+     * @param int $now Time the connection must be usable at.
+     * @return array [sql, params]
+     */
+    public static function usable_sql(string $alias, string $prefix, int $now): array {
+        $sql = "(EXISTS (SELECT 1
+                           FROM {" . self::T_TOKEN . "} ut
+                          WHERE ut.grantid = {$alias}.id AND ut.timerevoked IS NULL AND ut.timeexpires > :{$prefix}token
+                                AND (ut.type = 'access' OR ut.timeused IS NULL OR ut.timeused = 0))
+                 OR EXISTS (SELECT 1
+                              FROM {local_pluginiaconnect_action} ua
+                             WHERE ua.grantid = {$alias}.id AND ua.status = 'pending' AND ua.mode = 'approval'
+                                   AND ua.timeexpires >= :{$prefix}action))";
+        return [$sql, [$prefix . 'token' => $now, $prefix . 'action' => $now]];
+    }
+
+    /**
      * Housekeeping, run by the scheduled task.
      *
      * @return void
@@ -391,8 +423,15 @@ final class token_service {
     public static function cleanup_expired(): void {
         global $DB;
         $now = time();
-        // Grants past their absolute lifetime need a new consent.
-        $expired = $DB->get_fieldset_select(self::T_GRANT, 'id', 'status = 1 AND timeabsoluteexpiry <= :now', ['now' => $now]);
+        // Grants past their absolute lifetime need a new consent. So do the ones left with nothing to work with: every
+        // key of theirs ran out and the assistant can no longer get a new one, so only a new consent brings them back.
+        [$usable, $params] = self::usable_sql('g', 'cl', $now);
+        $expired = $DB->get_fieldset_sql(
+            "SELECT g.id
+               FROM {" . self::T_GRANT . "} g
+              WHERE g.status = 1 AND (g.timeabsoluteexpiry <= :now OR NOT $usable)",
+            ['now' => $now] + $params
+        );
         foreach ($expired as $grantid) {
             self::revoke_grant((int) $grantid, 'system');
         }

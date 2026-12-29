@@ -5,6 +5,18 @@
 Alpha. Not for production sites. Decisions taken after the audit of 22-12-2026. Every new function is optional
 and arrives switched off, on new sites and on sites that update; what is not optional is said where it applies.
 
+### Connections
+
+- A connection that can no longer be used nor renewed stops being shown as active, and the hourly clean-up task
+  closes it as it closes the ones past their date (ended by the site). This is the connection left unused for
+  longer than "Connection idle time" (30 days unless the site changed it): its renewal key ran out, the assistant
+  gets a refusal and the person has to connect again, but "My AI connections" and the administrator's list went
+  on showing it as active until the date of the connection, months later. The same goes for a connection made
+  without permission to renew once its only key runs out. A connection in use is never affected, and one with a
+  change waiting for approval inside the site is kept until that wait is over. This is a correction and is
+  always on. On a site that updates, the first run of the task closes the connections that were already in
+  this state.
+
 ## 0.5.1-dev (unreleased)
 
 Alpha. Not for production sites. Corrections after the internal audit of 22-12-2026. No table, setting,

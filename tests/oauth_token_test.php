@@ -16,6 +16,7 @@
 
 namespace local_pluginiaconnect;
 
+use local_pluginiaconnect\local\connections;
 use local_pluginiaconnect\local\http\request;
 use local_pluginiaconnect\local\oauth\client;
 use local_pluginiaconnect\local\oauth\code_service;
@@ -520,6 +521,44 @@ final class oauth_token_test extends \advanced_testcase {
         $DB->set_field('local_pluginiaconnect_token', 'timeexpires', time() - 1, []);
         token_service::cleanup_expired();
         $this->assertSame(0, $DB->count_records('local_pluginiaconnect_token'));
+    }
+
+    /**
+     * A connection left unused for longer than its refresh token lasts cannot be renewed: the token endpoint refuses
+     * it, so it is not active and the clean-up closes it. One in use, rotated a moment ago, is never touched: its old
+     * refresh token is used up, but the new pair is alive.
+     */
+    public function test_cleanup_closes_connections_that_cannot_be_renewed(): void {
+        global $DB;
+        $inuse = $this->issue_tokens($this->client, $this->user);
+        $rotated = token_service::refresh($inuse['refresh_token'], $this->client);
+        $inusegrant = token_service::authenticate($rotated['access_token'])->grantid;
+        $other = $this->make_teacher();
+        $idle = $this->issue_tokens($this->client, $other);
+        $idlegrant = token_service::authenticate($idle['access_token'])->grantid;
+        $this->assertSame(1, connections::count((int) $other->id, null));
+
+        // Thirty days without use: both tokens ran out. The date of the connection is still months away.
+        $DB->set_field('local_pluginiaconnect_token', 'timeexpires', time() - 1, ['grantid' => $idlegrant]);
+        $this->assertGreaterThan(time() + DAYSECS, (int) $DB->get_field(
+            'local_pluginiaconnect_grant',
+            'timeabsoluteexpiry',
+            ['id' => $idlegrant]
+        ));
+        $this->assertNull(token_service::authenticate($idle['access_token']));
+        $this->assert_fails(fn() => token_service::refresh($idle['refresh_token'], $this->client));
+        $this->assertEquals(1, $DB->get_field('local_pluginiaconnect_grant', 'status', ['id' => $idlegrant]));
+        $this->assertSame(0, connections::count((int) $other->id, null));
+        $this->assertSame(1, connections::count((int) $this->user->id, null));
+
+        token_service::cleanup_expired();
+        $closed = $DB->get_record('local_pluginiaconnect_grant', ['id' => $idlegrant], '*', MUST_EXIST);
+        $this->assertEquals(0, $closed->status);
+        $this->assertSame('system', $closed->revokedby);
+        $this->assertEquals(1, $DB->get_field('local_pluginiaconnect_grant', 'status', ['id' => $inusegrant]));
+        $this->assertNotNull(token_service::authenticate($rotated['access_token']));
+        $again = token_service::refresh($rotated['refresh_token'], $this->client);
+        $this->assertNotNull(token_service::authenticate($again['access_token']));
     }
 
     /**

@@ -228,6 +228,98 @@ final class phase2_pages_test extends \advanced_testcase {
     }
 
     /**
+     * A connection whose keys all ran out is over, although its date has not come: the assistant can neither call
+     * with it nor renew it. It is not listed as active and the clean-up task closes it as it closes the ones past
+     * their date. A connection that can still be used or renewed, or that has a change waiting for the approval of
+     * the user, is left alone.
+     */
+    public function test_connections_without_a_usable_key_are_not_active(): void {
+        global $DB;
+        $ana = $this->getDataGenerator()->create_user();
+        $client = integration_records::client();
+        $now = time();
+        $token = 'local_pluginiaconnect_token';
+        $make = static function (?int $access, ?int $refresh) use ($DB, $ana, $client, $token): int {
+            $grantid = integration_records::grant((int) $ana->id, $client);
+            foreach (['access' => $access, 'refresh' => $refresh] as $type => $expires) {
+                if ($expires === null) {
+                    $DB->delete_records($token, ['grantid' => $grantid, 'type' => $type]);
+                } else {
+                    $DB->set_field($token, 'timeexpires', $expires, ['grantid' => $grantid, 'type' => $type]);
+                }
+            }
+            return $grantid;
+        };
+        // Usable: fresh; access token run out but renewable; access token alone and alive.
+        $fresh = $make($now + HOURSECS, $now + 30 * DAYSECS);
+        $renewable = $make($now - HOURSECS, $now + DAYSECS);
+        $accessonly = $make($now + 600, null);
+        // Not usable: both run out (the cut is the very second, as in the token endpoint); the refresh token already
+        // exchanged and nothing newer; everything revoked; no token left (the clean-up removed them).
+        $idle = $make($now - 31 * DAYSECS, $now);
+        $exchanged = $make($now - HOURSECS, $now + DAYSECS);
+        $DB->set_field($token, 'timeused', $now - HOURSECS, ['grantid' => $exchanged, 'type' => 'refresh']);
+        $revoked = $make($now + HOURSECS, $now + DAYSECS);
+        $DB->set_field($token, 'timerevoked', $now - 60, ['grantid' => $revoked]);
+        $empty = $make(null, null);
+        // No key left, but a change waits for the approval of the user in the site: it stays until that is over.
+        // A change that waits for a confirmation of the assistant does not keep a connection: confirming needs a key.
+        $waiting = $make($now - HOURSECS, null);
+        $approval = integration_records::action((int) $ana->id, $waiting, 'pending', $now + 600);
+        $DB->set_field('local_pluginiaconnect_action', 'mode', 'approval', ['id' => $approval]);
+        $confirming = $make($now - HOURSECS, null);
+        integration_records::action((int) $ana->id, $confirming, 'pending', $now + 600);
+        $before = $DB->get_records('local_pluginiaconnect_grant', null, 'id');
+
+        $active = [$fresh, $renewable, $accessonly, $waiting];
+        $this->assertEqualsCanonicalizing($active, array_column(connections::for_user((int) $ana->id, $now), 'id'));
+        $this->assertSame(4, connections::count(null, $client, $now));
+        $this->assertSame([$client], array_keys(connections::clients_in_use($now)));
+        $this->assertNull(connections::get($idle, $now));
+        $this->assertNotNull(connections::get($renewable, $now));
+        // One second earlier the refresh token of the idle one was still good.
+        $this->assertNotNull(connections::get($idle, $now - 1));
+        // When the last access token runs out, and when the wait for the approval is over, those two end as well.
+        $this->assertNull(connections::get($accessonly, $now + 600));
+        $this->assertNotNull(connections::get($waiting, $now + 600));
+        $this->assertNull(connections::get($waiting, $now + 601));
+        // Reading changes nothing.
+        $this->assertEquals($before, $DB->get_records('local_pluginiaconnect_grant', null, 'id'));
+
+        // The clean-up task closes the ones that cannot be used, as expired (by the system), and only those.
+        $sink = $this->redirectEvents();
+        token_service::cleanup_expired();
+        $closed = [];
+        foreach ($sink->get_events() as $event) {
+            if ($event instanceof \local_pluginiaconnect\event\connection_revoked) {
+                $closed[] = (int) $event->objectid;
+                $this->assertSame('system', $event->other['revokedby']);
+            }
+        }
+        $sink->close();
+        $this->assertEqualsCanonicalizing([$idle, $exchanged, $revoked, $empty, $confirming], $closed);
+        foreach ([$idle, $exchanged, $revoked, $empty, $confirming] as $grantid) {
+            $grant = $DB->get_record('local_pluginiaconnect_grant', ['id' => $grantid], '*', MUST_EXIST);
+            $this->assertEquals(0, $grant->status);
+            $this->assertSame('system', $grant->revokedby);
+            $this->assertGreaterThanOrEqual($now, (int) $grant->timerevoked);
+        }
+        foreach ($active as $grantid) {
+            $this->assertEquals(1, $DB->get_field('local_pluginiaconnect_grant', 'status', ['id' => $grantid]));
+        }
+        $this->assertEqualsCanonicalizing($active, array_column(connections::for_user((int) $ana->id), 'id'));
+        $this->assertSame(4, connections::count((int) $ana->id, null));
+        // A second run closes nothing else.
+        $sink = $this->redirectEvents();
+        token_service::cleanup_expired();
+        $this->assertCount(0, array_filter(
+            $sink->get_events(),
+            static fn($event): bool => $event instanceof \local_pluginiaconnect\event\connection_revoked
+        ));
+        $sink->close();
+    }
+
+    /**
      * Disconnecting everything of a user or of an application reports the active connections it closed,
      * the number the confirmation page announced, and also closes the ones already past their date.
      */

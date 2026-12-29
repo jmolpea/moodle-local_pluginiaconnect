@@ -31,6 +31,10 @@ use local_pluginiaconnect\local\policy\scope;
  * afterwards, up to an hour later (or never, on a site without cron): lists, totals and the filter of
  * applications must not show them as active meanwhile. Reading never changes a row.
  *
+ * Since 0.6.0 a connection must also have something left to work with ({@see token_service::usable_sql()}): one
+ * whose refresh token ran out for lack of use cannot be used nor renewed, so it is not listed either, and the
+ * clean-up task closes it.
+ *
  * @package    local_pluginiaconnect
  * @copyright  2026 RSMAX Consulting S.L. (Pluginia)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -267,9 +271,13 @@ final class connections {
      * @return array [sql, params]
      */
     private static function where(?int $userid, ?int $clientid, ?int $now = null): array {
-        // The same test as token_service::authenticate(): at the very second of the expiry it is over.
-        $where = 'g.status = 1 AND g.timeabsoluteexpiry > :activeat';
-        $params = ['activeat' => $now ?? time()];
+        $now = $now ?? time();
+        // The same test as token_service::authenticate(): at the very second of the expiry it is over. And a
+        // connection whose keys all ran out is over too, although its date has not come: the assistant can neither use
+        // it nor renew it (0.6.0). The clean-up task closes both kinds with the same condition.
+        [$usable, $params] = token_service::usable_sql('g', 'us', $now);
+        $where = "g.status = 1 AND g.timeabsoluteexpiry > :activeat AND $usable";
+        $params['activeat'] = $now;
         if ($userid) {
             $where .= ' AND g.userid = :userid';
             $params['userid'] = $userid;
