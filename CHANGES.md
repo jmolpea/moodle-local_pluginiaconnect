@@ -39,6 +39,17 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   A connection that the person replaced, by connecting the same assistant again from the same application,
   gets no warning while the newer connection can be used: it runs out by itself and there is nothing to do.
 
+- Somebody who connects again after the site closed their connection finds the boxes of the consent page as
+  they had them. The page ticks the areas of the connections that are still open; a connection left unused
+  used to stay open until its date, months later, so it kept its boxes ticked, and now that the clean-up
+  closes it they would start empty. When there is no open connection with that application (same address
+  and, through the gateway, same assistant), the page now takes the areas of the last one that ended, but only
+  if the site ended it by itself: it ran out, or the site withdrew it for a reason of its own, such as a change
+  of password (the connector records who ended a connection, not why). If the person disconnected it, or an
+  administrator or the application closed it, every box starts empty, as before. Nothing is approved by this:
+  the person still sees the page and decides. Closed connections are kept 30 days; after that the boxes start
+  empty.
+
 ### Privacy
 
 - New setting "Leave the person's name out of the connection details", off by default. "Get connection info",

@@ -16,11 +16,13 @@
 
 namespace local_pluginiaconnect;
 
+use local_pluginiaconnect\fixtures\integration_records;
 use local_pluginiaconnect\local\guardrail\exposure_budget;
 use local_pluginiaconnect\local\mcp\call_pipeline;
 use local_pluginiaconnect\local\mcp\tool_registry;
 use local_pluginiaconnect\local\oauth\authorization_request;
 use local_pluginiaconnect\local\oauth\client_repository;
+use local_pluginiaconnect\local\oauth\token_service;
 use local_pluginiaconnect\local\policy\scope;
 use local_pluginiaconnect\local\urls;
 use local_pluginiaconnect\local\user_session;
@@ -29,6 +31,7 @@ use local_pluginiaconnect\output\consent_page;
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
+require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/integration_records.php');
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/mcp_fixture.php');
 require_once($CFG->dirroot . '/local/pluginiaconnect/tests/fixtures/output_schema_check.php');
 require_once(__DIR__ . '/fixtures/oauth_helper.php');
@@ -340,6 +343,66 @@ final class review3_reads_infra_test extends \advanced_testcase {
             'resource' => urls::resource_extended(), 'pc_actor_id' => 'chatgpt',
         ]));
         $this->assertSame(['notifications'], consent_page::previous_areas($request, (int) $user->id));
+    }
+
+    /**
+     * Somebody who connects again after the site closed the connection by itself (it ran out) finds the boxes as
+     * they left them. After disconnecting, or after an administrator or the application closed the connection, every
+     * box starts empty.
+     */
+    public function test_previous_areas_after_the_site_closed_the_connection(): void {
+        global $DB;
+        $this->enable_direct_mode();
+        [$client] = $this->make_client();
+        $user = $this->getDataGenerator()->create_user();
+        $userid = (int) $user->id;
+        $table = 'local_pluginiaconnect_grant';
+        $now = time();
+        $closed = static fn(string $scopes, string $by, int $when, ?string $resource = null, ?int $owner = null): int =>
+            (int) $DB->insert_record($table, (object) ['userid' => $owner ?? $userid, 'clientid' => $client->id,
+                'profile' => 'student', 'scopes' => $scopes, 'resource' => $resource ?? urls::resource(), 'status' => 0,
+                'revokedby' => $by, 'timerevoked' => $when, 'timecreated' => $now - 90 * DAYSECS, 'timelastused' => 0,
+                'timeabsoluteexpiry' => $now + 90 * DAYSECS]);
+        $request = authorization_request::from_params($this->request_params($client, $this->make_verifier()));
+        $areas = static function () use ($request, $userid): array {
+            $areas = consent_page::previous_areas($request, $userid);
+            sort($areas);
+            return $areas;
+        };
+
+        // The clean-up closed it: the same boxes as before. The scheduled task does it this way.
+        $idle = integration_records::grant($userid, (int) $client->id);
+        $DB->set_field($table, 'scopes', 'profile courses.read forums.read offline_access', ['id' => $idle]);
+        $DB->set_field($table, 'resource', urls::resource(), ['id' => $idle]);
+        $this->assertSame(['forums'], $areas());
+        $DB->set_field('local_pluginiaconnect_token', 'timeexpires', $now - HOURSECS, ['grantid' => $idle]);
+        token_service::cleanup_expired();
+        $this->assertEquals(0, $DB->get_field($table, 'status', ['id' => $idle]));
+        $this->assertSame(['forums'], $areas());
+        // Only the last one that the site closed, not every one it ever closed.
+        $DB->set_field($table, 'timerevoked', $now - DAYSECS, ['id' => $idle]);
+        $closed('profile reports.read', 'system', $now - 2 * DAYSECS);
+        $this->assertSame(['forums'], $areas());
+        // Connections to another address or of another person say nothing here.
+        $closed('profile notifications.read', 'system', $now, urls::resource_extended());
+        $closed('profile reports.read', 'system', $now, null, (int) $this->getDataGenerator()->create_user()->id);
+        $this->assertSame(['forums'], $areas());
+
+        // Ended later by the person, by an administrator, by the application or for a key used twice: empty boxes,
+        // even though an older connection was closed by the site.
+        foreach (['user', 'admin', 'client', 'reuse'] as $by) {
+            $last = $closed('profile reports.read notes.write', $by, $now - HOURSECS);
+            $this->assertSame([], $areas(), $by);
+            $DB->delete_records($table, ['id' => $last]);
+            $this->assertSame(['forums'], $areas());
+        }
+
+        // A connection that is open decides alone.
+        $closed('profile reports.read', 'system', $now + 5);
+        $open = integration_records::grant($userid, (int) $client->id);
+        $DB->set_field($table, 'scopes', 'profile calendar.write', ['id' => $open]);
+        $DB->set_field($table, 'resource', urls::resource(), ['id' => $open]);
+        $this->assertSame(['calendar'], $areas());
     }
 
     /**

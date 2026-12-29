@@ -137,8 +137,14 @@ final class consent_page implements \renderable, \templatable {
     }
 
     /**
-     * Areas the user already granted to this application in a connection that is still active: their boxes
-     * start ticked, every other box starts empty.
+     * Areas the user already granted to this application: their boxes start ticked, every other box starts empty.
+     *
+     * They are the areas of the connections that are still open. When there is none, they are the areas of the last
+     * connection that ended, but only if the site closed it by itself ('system': it reached its date or ran out of
+     * keys, which is what happens to a connection left unused, or the site withdrew it for a reason of its own such
+     * as a change of password). A connection that the person disconnected, that an administrator or the application
+     * closed, or that was closed because a key was used twice, never ticks anything: the person, or somebody on
+     * their behalf, chose to end it. Closed connections are kept {@see token_service::REVOKED_RETENTION_DAYS} days.
      *
      * Only connections to the same endpoint count (D31: the standard and the extended connection are separate
      * grants), and, when the request names its assistant, only those of the same assistant: through the gateway
@@ -150,20 +156,36 @@ final class consent_page implements \renderable, \templatable {
      */
     public static function previous_areas(authorization_request $request, int $userid): array {
         global $DB;
-        $areas = [];
-        $grants = $DB->get_records(
-            'local_pluginiaconnect_grant',
-            ['userid' => $userid, 'clientid' => $request->client->id, 'status' => 1],
-            '',
-            'id, scopes, resource, actorid'
-        );
-        foreach ($grants as $grant) {
+        $matches = static function (\stdClass $grant) use ($request): bool {
             if (!urls::is_endpoint_resource((string) $grant->resource, $request->endpoint)) {
-                continue;
+                return false;
             }
-            if ($request->actorid !== null && (string) $grant->actorid !== $request->actorid) {
-                continue;
+            return $request->actorid === null || (string) $grant->actorid === $request->actorid;
+        };
+        $fields = 'id, scopes, resource, actorid, revokedby';
+        $conditions = ['userid' => $userid, 'clientid' => $request->client->id];
+        $grants = array_filter(
+            $DB->get_records('local_pluginiaconnect_grant', $conditions + ['status' => 1], '', $fields),
+            $matches
+        );
+        if (!$grants) {
+            // The last one that ended decides, whoever ended it: an older one closed by the site says nothing once
+            // the person has disconnected a later one.
+            $closed = $DB->get_records(
+                'local_pluginiaconnect_grant',
+                $conditions + ['status' => 0],
+                'timerevoked DESC, id DESC',
+                $fields
+            );
+            foreach ($closed as $grant) {
+                if ($matches($grant)) {
+                    $grants = (string) $grant->revokedby === 'system' ? [$grant] : [];
+                    break;
+                }
             }
+        }
+        $areas = [];
+        foreach ($grants as $grant) {
             foreach (scope::parse((string) $grant->scopes) as $name) {
                 $area = scope::area_of($name);
                 if ($area !== null) {
