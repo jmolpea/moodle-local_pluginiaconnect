@@ -112,6 +112,100 @@ final class health_test extends \advanced_testcase {
     }
 
     /**
+     * The scheduled tasks of the connector (0.6.0): a warning when one is disabled, failed, is late, never ran or is
+     * not registered, naming each one; fine otherwise. A task that never ran is given its time after an update.
+     */
+    public function test_check_tasks(): void {
+        $now = 1800000000;
+        $since = $now - 30 * DAYSECS;
+        $task = static fn(array $fields): array => $fields + [
+            'name' => 'Remove expired things', 'registered' => true, 'disabled' => false, 'lastrun' => $now - 60,
+            'faildelay' => 0, 'maxage' => health::TASK_HOURLY_MAX_AGE,
+        ];
+        $this->assertSame(3 * HOURSECS, health::TASK_HOURLY_MAX_AGE);
+        $this->assertSame(2 * DAYSECS + HOURSECS, health::TASK_DAILY_MAX_AGE);
+        $this->assert_result(health::OK, health::check_tasks([$task([]), $task(['name' => 'Other'])], $now, $since), false);
+        $this->assert_result(health::OK, health::check_tasks([], $now, $since), false);
+        // At the limit it is still on time; one second later it is late.
+        $limit = $task(['lastrun' => $now - health::TASK_HOURLY_MAX_AGE]);
+        $this->assert_result(health::OK, health::check_tasks([$limit], $now, $since), false);
+        $late = health::check_tasks([$limit], $now + 1, $since);
+        $this->assert_result(health::WARNING, $late, true);
+        $this->assertStringContainsString('"Remove expired things" last ran 3 hours', $late['message']);
+
+        $cases = [
+            'is disabled' => ['disabled' => true],
+            'failed on its last run' => ['faildelay' => 60],
+            'has never run' => ['lastrun' => 0],
+            'is not registered' => ['registered' => false],
+        ];
+        foreach ($cases as $text => $fields) {
+            $result = health::check_tasks([$task([]), $task(['name' => 'Second task'] + $fields)], $now, $since);
+            $this->assert_result(health::WARNING, $result, true);
+            $this->assertStringContainsString('"Second task" ' . $text, $result['message']);
+            $this->assertStringNotContainsString('Remove expired things', $result['message']);
+        }
+        // Every task with a problem is named.
+        $both = health::check_tasks([$task(['disabled' => true]), $task(['name' => 'Second task', 'faildelay' => 5])], $now, 0);
+        $this->assertStringContainsString('"Remove expired things" is disabled', $both['message']);
+        $this->assertStringContainsString('"Second task" failed', $both['message']);
+        // Just installed or updated: a task that has not had its turn yet is not reported.
+        $new = $task(['lastrun' => 0]);
+        $fresh = health::check_tasks([$task([]), $new], $now, $now - health::TASK_HOURLY_MAX_AGE);
+        $this->assert_result(health::OK, $fresh, false);
+        // It is not said to have run: the row names it as still waiting.
+        $this->assertStringContainsString('have not run yet', $fresh['message']);
+        $this->assertSame(1, substr_count($fresh['message'], '"Remove expired things"'));
+        $this->assertStringNotContainsString('have not run yet', health::check_tasks([$task([])], $now, $since)['message']);
+        $this->assert_result(health::WARNING, health::check_tasks([$new], $now, $now - health::TASK_HOURLY_MAX_AGE - 1), true);
+    }
+
+    /**
+     * The row reads the real tasks: the clean-up and the pruning always, the warning before a connection ends only
+     * while the site has it switched on.
+     */
+    public function test_check_tasks_reads_the_tasks_of_the_connector(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        require_once($CFG->libdir . '/filelib.php');
+        $row = static function (): array {
+            \curl::mock_response(json_encode(['issuer' => 'https://other.example']));
+            \curl::mock_response(json_encode(['authorization' => true, 'pathinfo' => true]));
+            return array_column(health::run(), null, 'id')['tasks'];
+        };
+        $mark = static function (string $class, int $lastrun, bool $disabled = false): void {
+            global $DB;
+            $task = \core\task\manager::get_scheduled_task('\\' . $class);
+            $task->set_disabled($disabled);
+            \core\task\manager::configure_scheduled_task($task);
+            // The manager does not write the time of the last run when a task is configured.
+            $DB->set_field('task_scheduled', 'lastruntime', $lastrun, ['classname' => '\\' . $class]);
+        };
+        $cleanup = \local_pluginiaconnect\task\cleanup_expired::class;
+        $prune = \local_pluginiaconnect\task\prune_audit::class;
+        $notify = \local_pluginiaconnect\task\notify_expiring::class;
+        $mark($cleanup, time() - 60);
+        $mark($prune, time() - HOURSECS);
+        // The task of the warnings is disabled, but the warning is off: it does not count.
+        $mark($notify, 0, true);
+        $this->assertSame(health::OK, $row()['status']);
+
+        set_config('expirynotice', 1, 'local_pluginiaconnect');
+        $result = $row();
+        $this->assertSame(health::WARNING, $result['status']);
+        $this->assertStringContainsString(get_string('task_notify_expiring', 'local_pluginiaconnect'), $result['message']);
+        $this->assertStringContainsString('is disabled', $result['message']);
+        $this->assertNotSame('', $result['remedy']);
+        set_config('expirynotice', 0, 'local_pluginiaconnect');
+
+        $mark($cleanup, time() - DAYSECS);
+        $result = $row();
+        $this->assertSame(health::WARNING, $result['status']);
+        $this->assertStringContainsString(get_string('task_cleanup_expired', 'local_pluginiaconnect'), $result['message']);
+        $this->assertStringNotContainsString(get_string('task_prune_audit', 'local_pluginiaconnect'), $result['message']);
+    }
+
+    /**
      * A clock set before this version existed is an error.
      */
     public function test_check_clock(): void {
@@ -132,8 +226,8 @@ final class health_test extends \advanced_testcase {
         $results = health::run();
         $ids = array_column($results, 'id');
         $this->assertSame(
-            ['state', 'https', 'sodium', 'authheader', 'pathinfo', 'wellknown', 'cache', 'cron', 'clock', 'proxy', 'gateway',
-                'extensions'],
+            ['state', 'https', 'sodium', 'authheader', 'pathinfo', 'wellknown', 'cache', 'cron', 'tasks', 'clock', 'proxy',
+                'gateway', 'extensions'],
             $ids
         );
         foreach ($results as $result) {

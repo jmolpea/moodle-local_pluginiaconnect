@@ -42,6 +42,10 @@ final class health {
 
     /** @var int Seconds without cron after which the check fails. */
     public const CRON_MAX_AGE = 600;
+    /** @var int Seconds after which an hourly task of the connector that has not run is reported: two runs missed. */
+    public const TASK_HOURLY_MAX_AGE = 3 * HOURSECS;
+    /** @var int The same for the daily task: two runs missed. */
+    public const TASK_DAILY_MAX_AGE = 2 * DAYSECS + HOURSECS;
     /** @var int Earliest plausible server time: the day this version was written. */
     private const CLOCK_MIN = 1795478400;
     /** @var int Seconds allowed to each loop-back request. */
@@ -65,6 +69,7 @@ final class health {
         $results[] = self::check_wellknown(self::probe_wellknown());
         $results[] = self::check_cache(self::ratelimit_stores());
         $results[] = self::check_cron((int) get_config('tool_task', 'lastcronstart'), time());
+        $results[] = self::check_tasks(self::task_states(), time(), self::installed_since());
         $results[] = self::check_clock(time());
         $results[] = self::check_proxy(!empty($CFG->proxyhost), config::bool('allowcimd'));
         $results[] = self::check_gateway(site_identity::state(), self::probe_gateway());
@@ -248,6 +253,90 @@ final class health {
             return self::result('cron', self::ERROR, 'health_cron_late', 'health_cron_remedy', format_time($now - $lastcron));
         }
         return self::result('cron', self::OK, 'health_cron_ok');
+    }
+
+    /**
+     * The scheduled tasks of the connector (0.6.0). Cron may be running and still one of these tasks may be switched
+     * off, failing or not getting its turn; the row of cron does not see that. They close the connections that ended,
+     * remove what expired and, when the site switched it on, warn before a connection ends. Calls of an assistant are
+     * checked against the dates at the moment of the call whatever these tasks do, so this is a warning, not an error.
+     *
+     * @param array[] $tasks One entry for each task that matters now, with: name (string, as the task list shows
+     *                       it), registered (bool), disabled (bool), lastrun (int, 0 when it never ran), faildelay
+     *                       (int, more than 0 when its last run failed) and maxage (int, seconds).
+     * @param int $now Current time.
+     * @param int $since When the plugin was installed or last updated; 0 when unknown. A task that never ran is not
+     *                   reported until its time has passed since then; meanwhile the row says it is still waiting.
+     * @return array
+     */
+    public static function check_tasks(array $tasks, int $now, int $since): array {
+        $problems = [];
+        $waiting = [];
+        foreach ($tasks as $task) {
+            $a = (object) ['task' => $task['name'], 'time' => ''];
+            if (empty($task['registered'])) {
+                $problems[] = get_string('health_tasks_missing', config::COMPONENT, $a);
+            } else if (!empty($task['disabled'])) {
+                $problems[] = get_string('health_tasks_disabled', config::COMPONENT, $a);
+            } else if ((int) $task['faildelay'] > 0) {
+                $problems[] = get_string('health_tasks_failing', config::COMPONENT, $a);
+            } else if ((int) $task['lastrun'] <= 0) {
+                if ($now - $since > (int) $task['maxage']) {
+                    $problems[] = get_string('health_tasks_never', config::COMPONENT, $a);
+                } else {
+                    $waiting[] = '"' . $task['name'] . '"';
+                }
+            } else if ($now - (int) $task['lastrun'] > (int) $task['maxage']) {
+                $a->time = format_time($now - (int) $task['lastrun']);
+                $problems[] = get_string('health_tasks_late', config::COMPONENT, $a);
+            }
+        }
+        if ($problems) {
+            return self::result('tasks', self::WARNING, 'health_tasks_problems', 'health_tasks_remedy', implode(' ', $problems));
+        }
+        if ($waiting) {
+            return self::result('tasks', self::OK, 'health_tasks_waiting', null, implode(', ', $waiting));
+        }
+        return self::result('tasks', self::OK, 'health_tasks_ok');
+    }
+
+    /**
+     * State of the scheduled tasks of the connector that matter now. The task that warns before a connection ends
+     * only counts while the site has that warning switched on: with it off the task does nothing.
+     *
+     * @return array[] See {@see self::check_tasks()}.
+     */
+    private static function task_states(): array {
+        $classes = [
+            \local_pluginiaconnect\task\cleanup_expired::class => self::TASK_HOURLY_MAX_AGE,
+            \local_pluginiaconnect\task\prune_audit::class => self::TASK_DAILY_MAX_AGE,
+        ];
+        if (config::bool('expirynotice')) {
+            $classes[\local_pluginiaconnect\task\notify_expiring::class] = self::TASK_HOURLY_MAX_AGE;
+        }
+        $states = [];
+        foreach ($classes as $class => $maxage) {
+            $task = \core\task\manager::get_scheduled_task('\\' . $class);
+            $states[] = [
+                'name' => $task ? $task->get_name() : $class,
+                'registered' => (bool) $task,
+                'disabled' => $task ? (bool) $task->get_disabled() : false,
+                'lastrun' => $task ? (int) $task->get_last_run_time() : 0,
+                'faildelay' => $task ? (int) $task->get_fail_delay() : 0,
+                'maxage' => $maxage,
+            ];
+        }
+        return $states;
+    }
+
+    /**
+     * When the plugin was installed or last updated, from the upgrade log of the site.
+     *
+     * @return int Timestamp; 0 when the log has nothing about the plugin.
+     */
+    private static function installed_since(): int {
+        global $DB;
+        return (int) $DB->get_field('upgrade_log', 'MAX(timemodified)', ['plugin' => config::COMPONENT]);
     }
 
     /**

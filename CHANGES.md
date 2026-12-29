@@ -42,6 +42,18 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   the assistant the person's name when it asks which account it is connected to; it used to say only that the
   answers could include it.
 
+### Administration
+
+- "Diagnostics" has a new row, "Scheduled tasks of the connector". The row "Cron" already warned when the cron
+  of the site had not started for ten minutes; it could not see that cron runs while one of the tasks of the
+  connector is disabled, failed on its last run or is not getting its turn. The new row names each task in
+  that state: the hourly ones after three hours without running, the daily one after two days and an hour; a
+  task that has never run is given that long after an installation or an update, and meanwhile the row says
+  that it has not run yet. The task that warns before a connection ends only counts while that warning is
+  switched on. It is a warning, not an error: calls of an assistant are checked against the dates at the moment
+  of the call whatever the tasks do. The row "Cron" now says what depends on it. The row is information and is
+  always shown.
+
 ## 0.5.1-dev (unreleased)
 
 Alpha. Not for production sites. Corrections after the internal audit of 22-12-2026. No table, setting,
