@@ -20,6 +20,8 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   change waiting for approval inside the site is kept until that wait is over. This is a correction and is
   always on. On a site that updates, the first run of the task closes the connections that were already in
   this state.
+  The task closes such a connection once it has been without any key for a minute, and looks at each one again
+  just before closing it: a renewal that is being answered at that moment is never cut.
 - New setting "Warn before a connection ends", off by default. When it is on, the owner of a connection gets a
   notification of the site about a week before the connection ends, either because its date arrives
   ("Connection lifetime") or because it has gone unused ("Connection idle time"); the text says which, with the

@@ -286,7 +286,9 @@ final class phase2_pages_test extends \advanced_testcase {
         // Reading changes nothing.
         $this->assertEquals($before, $DB->get_records('local_pluginiaconnect_grant', null, 'id'));
 
-        // The clean-up task closes the ones that cannot be used, as expired (by the system), and only those.
+        // The clean-up task closes the ones that cannot be used, as expired (by the system), and only those. It waits
+        // a minute after the last key ran out (a renewal may be on its way): the idle one is past that.
+        $DB->set_field($token, 'timeexpires', $now - token_service::CLOSE_MARGIN - 1, ['grantid' => $idle, 'type' => 'refresh']);
         $sink = $this->redirectEvents();
         token_service::cleanup_expired();
         $closed = [];

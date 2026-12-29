@@ -538,8 +538,14 @@ final class oauth_token_test extends \advanced_testcase {
         $idlegrant = token_service::authenticate($idle['access_token'])->grantid;
         $this->assertSame(1, connections::count((int) $other->id, null));
 
-        // Thirty days without use: both tokens ran out. The date of the connection is still months away.
-        $DB->set_field('local_pluginiaconnect_token', 'timeexpires', time() - 1, ['grantid' => $idlegrant]);
+        // Thirty days without use: both tokens ran out, more than the minute the clean-up waits. The date of the
+        // connection is still months away.
+        $DB->set_field(
+            'local_pluginiaconnect_token',
+            'timeexpires',
+            time() - token_service::CLOSE_MARGIN - 1,
+            ['grantid' => $idlegrant]
+        );
         $this->assertGreaterThan(time() + DAYSECS, (int) $DB->get_field(
             'local_pluginiaconnect_grant',
             'timeabsoluteexpiry',
@@ -559,6 +565,55 @@ final class oauth_token_test extends \advanced_testcase {
         $this->assertNotNull(token_service::authenticate($rotated['access_token']));
         $again = token_service::refresh($rotated['refresh_token'], $this->client);
         $this->assertNotNull(token_service::authenticate($again['access_token']));
+    }
+
+    /**
+     * The clean-up never closes a connection that is being renewed. A refresh token is accepted up to its last second
+     * and the new pair is written a moment later: a connection whose last key ran out less than a minute ago is left
+     * for the next run, and each connection picked is looked at again just before it is closed.
+     */
+    public function test_cleanup_leaves_a_connection_that_may_be_renewing(): void {
+        global $DB;
+        $grant = 'local_pluginiaconnect_grant';
+        $token = 'local_pluginiaconnect_token';
+        $this->assertSame(60, token_service::CLOSE_MARGIN);
+        $justnow = $this->issue_tokens($this->client, $this->user);
+        $justnowgrant = token_service::authenticate($justnow['access_token'])->grantid;
+        $other = $this->make_teacher();
+        $picked = $this->issue_tokens($this->client, $other);
+        $pickedgrant = token_service::authenticate($picked['access_token'])->grantid;
+
+        // Its keys ran out half a minute ago: it is no longer active, but the clean-up leaves it for now.
+        $DB->set_field($token, 'timeexpires', time() - 30, ['grantid' => $justnowgrant]);
+        $this->assertSame(0, connections::count((int) $this->user->id, null));
+        $this->assertFalse(token_service::close_if_over($justnowgrant, time()));
+        token_service::cleanup_expired();
+        $this->assertEquals(1, $DB->get_field($grant, 'status', ['id' => $justnowgrant]));
+
+        // Picked by the clean-up with its keys run out long ago, and renewed before its turn came: the pair written
+        // in between is seen and the connection stays open, with its keys.
+        $DB->set_field($token, 'timeexpires', time() - HOURSECS, ['grantid' => $pickedgrant]);
+        $DB->insert_record($token, (object) [
+            'grantid' => $pickedgrant, 'type' => 'refresh', 'tokenhash' => hash('sha256', random_string(40)),
+            'timeexpires' => time() + DAYSECS, 'timecreated' => time(), 'timelastused' => 0,
+        ]);
+        $this->assertFalse(token_service::close_if_over($pickedgrant, time()));
+        $this->assertEquals(1, $DB->get_field($grant, 'status', ['id' => $pickedgrant]));
+        $this->assertSame(0, $DB->count_records_select($token, 'grantid = ? AND timerevoked IS NOT NULL', [$pickedgrant]));
+
+        // Without that pair it is closed, by the site, and so is the first one once the minute has passed.
+        $DB->delete_records_select($token, 'grantid = ? AND timeexpires > ?', [$pickedgrant, time()]);
+        $this->assertTrue(token_service::close_if_over($pickedgrant, time()));
+        $closed = $DB->get_record($grant, ['id' => $pickedgrant], '*', MUST_EXIST);
+        $this->assertEquals(0, $closed->status);
+        $this->assertSame('system', $closed->revokedby);
+        $this->assertFalse(token_service::close_if_over($pickedgrant, time()));
+        $this->assertTrue(token_service::close_if_over($justnowgrant, time() + token_service::CLOSE_MARGIN));
+        // A connection past its date is closed without waiting.
+        $third = $this->make_teacher();
+        $dated = token_service::authenticate($this->issue_tokens($this->client, $third)['access_token'])->grantid;
+        $DB->set_field($grant, 'timeabsoluteexpiry', time(), ['id' => $dated]);
+        $this->assertTrue(token_service::close_if_over($dated, time()));
     }
 
     /**

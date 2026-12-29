@@ -41,6 +41,8 @@ final class token_service {
     public const GRACE_SECONDS = 30;
     /** @var int Days a revoked grant is kept before deletion. */
     public const REVOKED_RETENTION_DAYS = 30;
+    /** @var int Seconds a connection must have been without any key before the clean-up closes it. */
+    public const CLOSE_MARGIN = MINSECS;
 
     /** @var string Grant table. */
     private const T_GRANT = 'local_pluginiaconnect_grant';
@@ -416,6 +418,53 @@ final class token_service {
     }
 
     /**
+     * Connections the clean-up closes: the ones past their date and the ones that had nothing to work with
+     * CLOSE_MARGIN seconds ago ({@see self::usable_sql()}).
+     *
+     * The margin is for a renewal that is being answered right now. refresh() accepts a refresh token up to its last
+     * second and issues the new pair a moment later, in a transaction this query cannot see until it is committed:
+     * without the margin a connection whose renewal started just before its token ran out could be seen with no key
+     * left, and closed together with the pair it had just been given.
+     *
+     * @param int $now Current time.
+     * @param int|null $grantid Only this connection; every connection when null.
+     * @return int[] Grant ids.
+     */
+    private static function over_ids(int $now, ?int $grantid = null): array {
+        global $DB;
+        [$usable, $params] = self::usable_sql('g', 'cl', $now - self::CLOSE_MARGIN);
+        $params += ['now' => $now];
+        $only = '';
+        if ($grantid !== null) {
+            $only = ' AND g.id = :grantid';
+            $params['grantid'] = $grantid;
+        }
+        return array_map('intval', $DB->get_fieldset_sql(
+            "SELECT g.id
+               FROM {" . self::T_GRANT . "} g
+              WHERE g.status = 1 AND (g.timeabsoluteexpiry <= :now OR NOT $usable)$only",
+            $params
+        ));
+    }
+
+    /**
+     * Closes one connection as the site, if it is still over when it is its turn. The clean-up picks the connections
+     * with one query and closes them one by one: this looks at each one again just before closing it, so that a
+     * connection renewed in between is left alone.
+     *
+     * @param int $grantid Grant id.
+     * @param int $now Current time.
+     * @return bool Whether the connection was closed.
+     */
+    public static function close_if_over(int $grantid, int $now): bool {
+        if (!self::over_ids($now, $grantid)) {
+            return false;
+        }
+        self::revoke_grant($grantid, 'system');
+        return true;
+    }
+
+    /**
      * Housekeeping, run by the scheduled task.
      *
      * @return void
@@ -425,15 +474,8 @@ final class token_service {
         $now = time();
         // Grants past their absolute lifetime need a new consent. So do the ones left with nothing to work with: every
         // key of theirs ran out and the assistant can no longer get a new one, so only a new consent brings them back.
-        [$usable, $params] = self::usable_sql('g', 'cl', $now);
-        $expired = $DB->get_fieldset_sql(
-            "SELECT g.id
-               FROM {" . self::T_GRANT . "} g
-              WHERE g.status = 1 AND (g.timeabsoluteexpiry <= :now OR NOT $usable)",
-            ['now' => $now] + $params
-        );
-        foreach ($expired as $grantid) {
-            self::revoke_grant((int) $grantid, 'system');
+        foreach (self::over_ids($now) as $grantid) {
+            self::close_if_over((int) $grantid, $now);
         }
         // Token pairs kept for the grace window.
         $DB->set_field_select(self::T_TOKEN, 'gracedata', null, 'gracedata IS NOT NULL AND timeused < :cutoff', [
