@@ -36,7 +36,9 @@ $component = 'local_pluginiaconnect';
 $url = new moodle_url('/local/pluginiaconnect/admin/tools.php');
 
 // Shows what saving would change, without saving (0.6.0). With nothing to change there is nothing to review.
-$showreview = static function (array $cells, array $approvals, bool $stale) use ($OUTPUT, $component, $url): void {
+$showreview = static function (array $cells, array $approvals, bool $stale) use ($component, $url): void {
+    // Read when the page is drawn: the renderer the global holds at this point of the script is not always the final one.
+    global $OUTPUT;
     $diff = tools_matrix::diff($cells, $approvals);
     if (!$diff['cells'] && !$diff['approvals']) {
         redirect($url, get_string('tools_review_nothing', $component), null, \core\output\notification::NOTIFY_INFO);
@@ -55,18 +57,25 @@ $review = optional_param('review', '', PARAM_ALPHA);
 $draft = null;
 if ($review === 'apply' || $review === 'edit') {
     require_sesskey();
-    $changes = json_decode(required_param('changes', PARAM_RAW), true);
-    [$cells, $approvals] = tools_matrix::overlay(is_array($changes) ? $changes : []);
-    if ($review === 'apply') {
+    $result = tools_matrix::review_action(
+        $review,
+        required_param('changes', PARAM_RAW),
+        optional_param('basis', '', PARAM_ALPHANUM)
+    );
+    if ($result['outcome'] === tools_matrix::REVIEW_STALE) {
         // Somebody else saved in the meantime: the comparison is shown again, against what is saved now.
-        if (!hash_equals(tools_matrix::fingerprint(), optional_param('basis', '', PARAM_ALPHANUM))) {
-            $showreview($cells, $approvals, true);
-            exit;
-        }
-        $changed = tools_matrix::save($cells, $approvals);
-        redirect($url, get_string('tools_saved', $component, $changed), null, \core\output\notification::NOTIFY_SUCCESS);
+        $showreview($result['cells'], $result['approvals'], true);
+        exit;
     }
-    $draft = [$cells, $approvals];
+    if ($result['outcome'] === tools_matrix::REVIEW_SAVED) {
+        redirect(
+            $url,
+            get_string('tools_saved', $component, $result['changed']),
+            null,
+            \core\output\notification::NOTIFY_SUCCESS
+        );
+    }
+    $draft = [$result['cells'], $result['approvals']];
 }
 
 $form = new tools_form($url, ['rows' => tools_matrix::rows(), 'draft' => $draft]);

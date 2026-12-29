@@ -734,6 +734,91 @@ final class phase2_pages_test extends \advanced_testcase {
     }
 
     /**
+     * The two buttons of the review page. "Apply these changes" saves what the page showed, and only while what is
+     * saved is still what it was compared with; otherwise nothing is saved and the comparison is shown again. "Go
+     * back and edit" saves nothing and brings the choices back to the form.
+     */
+    public function test_tools_matrix_review_buttons(): void {
+        global $DB, $PAGE;
+        $this->setAdminUser();
+        tool_registry::set_test_tools(['write_probe' => \local_pluginiaconnect_write_probe::class]);
+        $component = 'local_pluginiaconnect';
+        $stored = static fn(): array => $DB->get_records_menu('config_plugins', ['plugin' => $component], 'name', 'name, value');
+        $before = $stored();
+        [$cells, $approvals] = tools_matrix::overlay();
+        $cells['list_my_courses']['student'] = false;
+        $cells['write_probe']['teacher'] = true;
+        $approvals['write_probe'] = 'approval';
+        $diff = tools_matrix::diff($cells, $approvals);
+
+        // What the review page sends: the changes, the fingerprint it compared with and the session key.
+        $PAGE->set_url('/local/pluginiaconnect/admin/tools.php');
+        $output = $PAGE->get_renderer('core');
+        $url = new \moodle_url('/local/pluginiaconnect/admin/tools.php');
+        $data = (new \local_pluginiaconnect\output\tools_review($diff, $url))->export_for_template($output);
+        $html = $output->render_from_template('local_pluginiaconnect/tools_review', $data);
+        $this->assertSame(1, substr_count($html, '<form method="post"'));
+        $this->assertSame(1, substr_count($html, 'name="sesskey" value="' . sesskey() . '"'));
+        $changes = (string) $data['changes'];
+        $basis = (string) $data['basis'];
+
+        // Go back and edit: nothing saved, the choices on top of what is saved, whatever the fingerprint.
+        foreach ([$basis, '', 'x'] as $sent) {
+            $result = tools_matrix::review_action('edit', $changes, $sent);
+            $this->assertSame(tools_matrix::REVIEW_EDIT, $result['outcome']);
+            $this->assertSame(0, $result['changed']);
+            $this->assertSame([$cells, $approvals], [$result['cells'], $result['approvals']]);
+            $this->assertSame($before, $stored());
+        }
+
+        // Apply without the fingerprint, or with one that is not the one of what is saved: nothing saved.
+        foreach (['', 'x', str_repeat('0', 64), substr($basis, 1)] as $sent) {
+            $result = tools_matrix::review_action('apply', $changes, $sent);
+            $this->assertSame(tools_matrix::REVIEW_STALE, $result['outcome'], $sent);
+            $this->assertSame(0, $result['changed']);
+            $this->assertSame($before, $stored());
+        }
+        // Somebody else saved in the meantime, the very action this review switches on and another one: the
+        // fingerprint of the page is no longer good, nothing of it is saved and the comparison is made again
+        // against what is saved now, so it has one change less.
+        set_config('tool_write_probe_teacher', 1, $component);
+        set_config('tool_get_my_grades_student', 0, $component);
+        $between = $stored();
+        $result = tools_matrix::review_action('apply', $changes, $basis);
+        $this->assertSame(tools_matrix::REVIEW_STALE, $result['outcome']);
+        $this->assertSame($between, $stored());
+        $again = tools_matrix::diff($result['cells'], $result['approvals']);
+        $this->assertSame([['tool' => 'list_my_courses', 'profile' => 'student', 'enabled' => false]], $again['cells']);
+        $this->assertSame([['tool' => 'write_probe', 'from' => 'confirm', 'to' => 'approval']], $again['approvals']);
+        // What the other administrator switched off stays off: the review only carries its own changes.
+        $this->assertFalse($result['cells']['get_my_grades']['student']);
+
+        // Applied from the comparison shown again: exactly those two settings are written.
+        $result = tools_matrix::review_action('apply', json_encode(tools_matrix::changes($again)), tools_matrix::fingerprint());
+        $this->assertSame(tools_matrix::REVIEW_SAVED, $result['outcome']);
+        $this->assertSame(2, $result['changed']);
+        $this->assertEqualsCanonicalizing(
+            ['tool_list_my_courses_student', 'approval_write_probe'],
+            array_keys(array_diff_assoc($stored(), $between))
+        );
+        $this->assertFalse(site_policy::is_tool_enabled('list_my_courses', 'student'));
+        $this->assertFalse(site_policy::is_tool_enabled('get_my_grades', 'student'));
+        $this->assertSame(tool_requirement::APPROVAL_APPROVAL, site_policy::approval_mode('write_probe', null));
+        // The same request sent twice (back in the browser): its fingerprint is of the state before, nothing more.
+        $saved = $stored();
+        $this->assertSame(tools_matrix::REVIEW_STALE, tools_matrix::review_action('apply', $changes, $basis)['outcome']);
+        $this->assertSame($saved, $stored());
+
+        // Changes that are not the JSON of a list, or that name what does not exist: nothing to save.
+        foreach (['', 'not json', '"text"', '5', '{"cells":"x","approvals":5}', '{"cells":{"run_sql":{"admin":1}}}'] as $odd) {
+            $result = tools_matrix::review_action('apply', $odd, tools_matrix::fingerprint());
+            $this->assertSame(tools_matrix::REVIEW_SAVED, $result['outcome'], $odd);
+            $this->assertSame(0, $result['changed'], $odd);
+            $this->assertSame($saved, $stored());
+        }
+    }
+
+    /**
      * Saving the matrix refreshes cached eligibility, because tools decide which scopes a consent can grant.
      */
     public function test_tools_matrix_purges_caches(): void {

@@ -35,6 +35,13 @@ use local_pluginiaconnect\local\tool\tool_requirement;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class tools_matrix {
+    /** @var string Outcome of a button of the review page: the changes were saved. */
+    public const REVIEW_SAVED = 'saved';
+    /** @var string Outcome of a button of the review page: what is saved changed since the comparison, nothing saved. */
+    public const REVIEW_STALE = 'stale';
+    /** @var string Outcome of a button of the review page: back to the form with the changes, nothing saved. */
+    public const REVIEW_EDIT = 'edit';
+
     /**
      * Current state of the matrix.
      *
@@ -208,6 +215,36 @@ final class tools_matrix {
      */
     public static function fingerprint(): string {
         return hash('sha256', json_encode(self::overlay()));
+    }
+
+    /**
+     * What a button of the review page does: "Apply these changes" or "Go back and edit". The page has already
+     * checked the session key and the permission; this decides, and saves when it has to.
+     *
+     * - 'edit': nothing is saved; the changes come back, on top of what is saved now, to fill the form;
+     * - 'apply' with the fingerprint of what is saved now: the changes are saved;
+     * - 'apply' with any other fingerprint (somebody else saved in the meantime, or none was sent): nothing is saved
+     *   and the comparison has to be shown again, against what is saved now.
+     *
+     * Text that is not the JSON of a list of changes counts as no changes.
+     *
+     * @param string $review 'apply' or 'edit'.
+     * @param string $changesjson The changes the review page showed, as it carries them: {@see self::changes()}.
+     * @param string $basis Fingerprint of what was saved when the comparison was made: {@see self::fingerprint()}.
+     * @return array ['outcome' => one of the REVIEW_ constants, 'cells' and 'approvals' => the matrix with the
+     *               changes on top, 'changed' => number of settings written (0 unless the outcome is REVIEW_SAVED)]
+     */
+    public static function review_action(string $review, string $changesjson, string $basis): array {
+        $changes = json_decode($changesjson, true);
+        [$cells, $approvals] = self::overlay(is_array($changes) ? $changes : []);
+        $result = ['outcome' => self::REVIEW_EDIT, 'cells' => $cells, 'approvals' => $approvals, 'changed' => 0];
+        if ($review !== 'apply') {
+            return $result;
+        }
+        if (!hash_equals(self::fingerprint(), $basis)) {
+            return ['outcome' => self::REVIEW_STALE] + $result;
+        }
+        return ['outcome' => self::REVIEW_SAVED, 'changed' => self::save($cells, $approvals)] + $result;
     }
 
     /**
