@@ -69,7 +69,8 @@ final class health {
         $results[] = self::check_wellknown(self::probe_wellknown());
         $results[] = self::check_cache(self::ratelimit_stores());
         $results[] = self::check_cron((int) get_config('tool_task', 'lastcronstart'), time());
-        $results[] = self::check_tasks(self::task_states(), time(), self::installed_since());
+        $tasks = self::task_states();
+        $results[] = self::check_tasks($tasks, time(), self::installed_since($tasks));
         $results[] = self::check_clock(time());
         $results[] = self::check_proxy(!empty($CFG->proxyhost), config::bool('allowcimd'));
         $results[] = self::check_gateway(site_identity::state(), self::probe_gateway());
@@ -332,11 +333,21 @@ final class health {
     /**
      * When the plugin was installed or last updated, from the upgrade log of the site.
      *
-     * @return int Timestamp; 0 when the log has nothing about the plugin.
+     * Only a task that has never run needs it ({@see self::check_tasks()}), and the log, which grows with every
+     * update of the site and has no index by plugin, is only read then: not on every visit to the page.
+     *
+     * @param array[] $tasks The tasks {@see self::check_tasks()} is going to look at.
+     * @return int Timestamp; 0 when no task needs it or the log has nothing about the plugin.
      */
-    private static function installed_since(): int {
+    public static function installed_since(array $tasks): int {
         global $DB;
-        return (int) $DB->get_field('upgrade_log', 'MAX(timemodified)', ['plugin' => config::COMPONENT]);
+        foreach ($tasks as $task) {
+            $healthy = !empty($task['registered']) && empty($task['disabled']) && (int) $task['faildelay'] <= 0;
+            if ($healthy && (int) $task['lastrun'] <= 0) {
+                return (int) $DB->get_field('upgrade_log', 'MAX(timemodified)', ['plugin' => config::COMPONENT]);
+            }
+        }
+        return 0;
     }
 
     /**

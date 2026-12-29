@@ -206,6 +206,43 @@ final class health_test extends \advanced_testcase {
     }
 
     /**
+     * The upgrade log is only read when a task that should have run never did: that is the only case in which the
+     * row needs to know when the plugin was installed. The log has no index by plugin.
+     */
+    public function test_the_upgrade_log_is_only_read_for_a_task_that_never_ran(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $now = time();
+        $task = static fn(array $fields): array => $fields + [
+            'name' => 'Remove expired things', 'registered' => true, 'disabled' => false, 'lastrun' => $now - 60,
+            'faildelay' => 0, 'maxage' => health::TASK_HOURLY_MAX_AGE,
+        ];
+        $DB->insert_record('upgrade_log', (object) [
+            'type' => 0, 'plugin' => 'local_pluginiaconnect', 'version' => '2026122900', 'info' => 'Plugin upgraded',
+            'userid' => 0, 'timemodified' => $now + 500,
+        ]);
+        $DB->insert_record('upgrade_log', (object) [
+            'type' => 0, 'plugin' => 'mod_forum', 'version' => '1', 'info' => 'Plugin upgraded', 'userid' => 0,
+            'timemodified' => $now + 900,
+        ]);
+
+        // Every task ran, or what is wrong with it is said without the date: nothing is read.
+        $reads = $DB->perf_get_reads();
+        $this->assertSame(0, health::installed_since([]));
+        $this->assertSame(0, health::installed_since([$task([]), $task(['lastrun' => $now - DAYSECS])]));
+        $this->assertSame(0, health::installed_since([
+            $task(['lastrun' => 0, 'registered' => false]),
+            $task(['lastrun' => 0, 'disabled' => true]),
+            $task(['lastrun' => 0, 'faildelay' => 60]),
+        ]));
+        $this->assertSame($reads, $DB->perf_get_reads());
+
+        // One never ran: the last entry of the plugin in the log, with one query.
+        $this->assertSame($now + 500, health::installed_since([$task([]), $task(['lastrun' => 0])]));
+        $this->assertSame($reads + 1, $DB->perf_get_reads());
+    }
+
+    /**
      * A clock set before this version existed is an error.
      */
     public function test_check_clock(): void {
