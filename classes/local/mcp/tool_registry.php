@@ -208,6 +208,8 @@ final class tool_registry {
         'add_enrolment_method' => build\add_enrolment_method::class,
         'update_enrolment_method' => build\update_enrolment_method::class,
         'delete_built_item' => build\delete_built_item::class,
+        // 0.6.0, pilot: the dates a copied course still carries. It only reads. Off by default (D23).
+        'check_course_dates' => build\check_course_dates::class,
     ];
 
     /**

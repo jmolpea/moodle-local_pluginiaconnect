@@ -40276,6 +40276,353 @@
                 "approval": "approval",
                 "endpoint": "build"
             }
+        },
+        {
+            "name": "check_course_dates",
+            "title": "Check course dates",
+            "description": "Finds the dates a course still carries from an earlier run, typically after it was copied: closing dates, access restrictions, expected completion dates and the end of the course and of enrolment that are earlier than 'reference_date' (now, or the start of the course when that is later); in a running course, activities closed on purpose are listed too. It changes nothing: 'blocks' tells the dates that close something to students from the ones that are only a reference, and with 'shift_days' each date also comes with 'proposed_date', the same date moved by that many days. A date is changed with the tool named in 'fix_tool' and the argument in 'fix_argument', after reading the current values with 'get_course_structure'. Only some kinds of date are read: 'types_not_checked' and 'restrictions_not_read' say what was left out.",
+            "inputSchema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "course_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Course, as returned by 'search_courses' or 'list_my_courses'."
+                    },
+                    "shift_days": {
+                        "type": "integer",
+                        "minimum": -3660,
+                        "maximum": 3660,
+                        "description": "Optional: days to move each date found by, to fill 'proposed_date' (for example 365). Only a calculation: nothing is changed."
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50,
+                        "default": 20,
+                        "description": "Maximum number of items to return."
+                    },
+                    "cursor": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Value of 'next_cursor' from a previous call, to continue from there."
+                    }
+                },
+                "required": [
+                    "course_id"
+                ]
+            },
+            "outputSchema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "status",
+                    "meta"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ok",
+                            "error"
+                        ]
+                    },
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "course": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "integer"
+                                    },
+                                    "full_name": {
+                                        "type": "string"
+                                    },
+                                    "visible": {
+                                        "type": "boolean"
+                                    },
+                                    "start_date": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "format": "date-time"
+                                    },
+                                    "end_date": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "format": "date-time"
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            "reference_date": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "Dates earlier than this one are reported."
+                            },
+                            "shift_days": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "checked": {
+                                "type": "object",
+                                "description": "How much was looked at.",
+                                "properties": {
+                                    "sections": {
+                                        "type": "integer"
+                                    },
+                                    "activities": {
+                                        "type": "integer"
+                                    },
+                                    "enrolment_methods": {
+                                        "type": "integer"
+                                    },
+                                    "dates": {
+                                        "type": "integer",
+                                        "description": "Dates that are set, early or not."
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            "found": {
+                                "type": "object",
+                                "properties": {
+                                    "total": {
+                                        "type": "integer"
+                                    },
+                                    "blocking": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            "dates": {
+                                "type": "array",
+                                "description": "The early dates, the ones that close something first, then in course order.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "scope": {
+                                            "type": "string",
+                                            "enum": [
+                                                "course",
+                                                "section",
+                                                "activity",
+                                                "enrolment_method"
+                                            ]
+                                        },
+                                        "id": {
+                                            "type": "integer",
+                                            "description": "Course id, section id (not its number), cmid or enrolment method id."
+                                        },
+                                        "type": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "description": "Type of the activity or of the enrolment method."
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "section_number": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        },
+                                        "visible": {
+                                            "type": [
+                                                "boolean",
+                                                "null"
+                                            ]
+                                        },
+                                        "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                                "course_end",
+                                                "access_until",
+                                                "completion_expected",
+                                                "due_date",
+                                                "cutoff_date",
+                                                "grading_due_date",
+                                                "close",
+                                                "submission_end",
+                                                "assessment_end",
+                                                "deadline",
+                                                "enrolment_end"
+                                            ]
+                                        },
+                                        "date": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        "past": {
+                                            "type": "boolean",
+                                            "description": "Whether the date has already passed."
+                                        },
+                                        "blocks": {
+                                            "type": "boolean",
+                                            "description": "Whether the date closes something to students; false for a reference."
+                                        },
+                                        "effect": {
+                                            "type": "string"
+                                        },
+                                        "fix_tool": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "description": "Tool that can change this date; null when no tool of this connection can."
+                                        },
+                                        "fix_argument": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "proposed_date": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                }
+                            },
+                            "types_not_checked": {
+                                "type": "array",
+                                "description": "Types of activity of the course whose own dates this tool does not read; only their access restriction and expected completion date were checked.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string"
+                                        },
+                                        "activities": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                }
+                            },
+                            "restrictions_not_read": {
+                                "type": "integer",
+                                "description": "Sections and activities whose access restriction has conditions this tool cannot read in full; a date inside them may have been missed."
+                            }
+                        },
+                        "additionalProperties": false
+                    },
+                    "error": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                            "code",
+                            "message"
+                        ],
+                        "properties": {
+                            "code": {
+                                "type": "string",
+                                "enum": [
+                                    "permission_denied",
+                                    "profile_not_allowed",
+                                    "scope_missing",
+                                    "tool_disabled",
+                                    "out_of_scope",
+                                    "not_found",
+                                    "validation_error",
+                                    "limit_exceeded",
+                                    "rate_limited",
+                                    "user_action_required",
+                                    "site_unavailable",
+                                    "conflict",
+                                    "internal_error"
+                                ]
+                            },
+                            "message": {
+                                "type": "string"
+                            },
+                            "retry_after": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "meta": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                            "request_id"
+                        ],
+                        "properties": {
+                            "site": {
+                                "type": "string"
+                            },
+                            "profile": {
+                                "type": "string",
+                                "enum": [
+                                    "student",
+                                    "teacher",
+                                    "manager",
+                                    "admin"
+                                ]
+                            },
+                            "truncated": {
+                                "type": "boolean"
+                            },
+                            "next_cursor": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "request_id": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "annotations": {
+                "title": "Check course dates",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "securitySchemes": [
+                {
+                    "type": "oauth2",
+                    "scopes": [
+                        "build.read"
+                    ]
+                }
+            ],
+            "_meta": {
+                "securitySchemes": [
+                    {
+                        "type": "oauth2",
+                        "scopes": [
+                            "build.read"
+                        ]
+                    }
+                ]
+            },
+            "x-pluginia": {
+                "profile": "teacher",
+                "scope": "build.read",
+                "write": false,
+                "approval": "none",
+                "endpoint": "build"
+            }
         }
     ]
 }

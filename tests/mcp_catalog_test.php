@@ -168,10 +168,10 @@ final class mcp_catalog_test extends \advanced_testcase {
                 $this->assertIsArray($class::output_fields($candidate));
             }
         }
-        $this->assertCount(150, tool_registry::base());
+        $this->assertCount(151, tool_registry::base());
         // The AI usage report of courses only exists from Moodle 5.x (D27): there it is listed, in 4.5 it is not.
         $this->assertCount(
-            tool_registry::available(get_ai_usage_report::class) ? 150 : 149,
+            tool_registry::available(get_ai_usage_report::class) ? 151 : 150,
             array_intersect_key(tool_registry::all(), tool_registry::base())
         );
     }
@@ -404,13 +404,13 @@ final class mcp_catalog_test extends \advanced_testcase {
             fn(string $class): bool => tool_registry::endpoint_of($class) === urls::ENDPOINT_EXTENDED
         ));
         $this->assertSame([], array_intersect($extended, self::BASE_TOOLS));
-        // Amendment 4: the 14 tools of the course-building connection belong to neither.
+        // Amendment 4: the 14 tools of the course-building connection, and the one 0.6.0 adds, belong to neither.
         $build = array_keys(array_filter(
             tool_registry::base(),
             fn(string $class): bool => tool_registry::endpoint_of($class) === urls::ENDPOINT_BUILD
         ));
-        $this->assertCount(14, $build);
-        $this->assertCount(count(tool_registry::base()) - 68 - 14, $extended);
+        $this->assertCount(15, $build);
+        $this->assertCount(count(tool_registry::base()) - 68 - 15, $extended);
         $this->assertLessThanOrEqual(tool_registry::MAX_PER_CONNECTION, count($extended));
         // The definitions of the standard connection, schemas included, are pinned by their fingerprint (review
         // 1126-04: a write of the extended connection once changed the output schema of get_pending_action_status).

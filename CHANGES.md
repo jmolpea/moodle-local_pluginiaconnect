@@ -61,6 +61,26 @@ one scheduled task ("Warn before connections end"), which does nothing while its
   what is listed is what is written. "Save changes" works as before; nothing changes for who does not press
   the new button.
 
+### Actions
+
+- New action of the course-building connection, "Check course dates" (pilot), which only reads. Like every
+  action added after the first version it is switched off for every profile until an administrator switches
+  it on in "Actions by profile"; it needs the teacher profile and permission to edit the course. It lists the
+  dates a course still carries from an earlier run, typically after it was copied, that are earlier than
+  today (or than the start of the course, when that is later), telling the ones that close something to
+  students from the ones that are only a reference: the end date of the course; the "until" date of the access
+  restriction of sections and activities; the date an activity is expected to be completed by; due, cut-off
+  and grading dates of assignments; closing dates of quizzes, choices and feedback; due and cut-off dates of
+  forums; the ends of submission and assessment of workshops; the deadline of lessons; and the end of
+  enrolment of each enrolment method. Given a number of days it also returns each date moved by that many
+  days. It never changes a date: that is done with the existing actions, each with its confirmation or
+  approval, which the answer names for each date (none for the deadline of a lesson or for activities of a
+  type the connection does not edit). It does not read opening dates, the own dates of other types of
+  activity (it names the types it left out), overrides for users or groups, dates of individual enrolments,
+  dates inside nested conditions of an access restriction (it counts them) or dates of the gradebook and the
+  calendar. In a course that is already running it also lists activities closed on purpose. The catalogue has
+  151 actions (102 that read); the course-building connection has 15.
+
 ## 0.5.1-dev (unreleased)
 
 Alpha. Not for production sites. Corrections after the internal audit of 22-12-2026. No table, setting,

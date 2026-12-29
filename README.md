@@ -128,14 +128,14 @@ This alpha contains sign-in and consent, tokens, the permission engine, the audi
 confirmation and approval of changes on the site, the "My AI connections" page, the administrator
 pages (connections, audit report, actions by profile, diagnostics), registration with the Pluginia
 Connect gateway and four connection addresses, each with its own catalogue of actions
-(`catalog/tools.json`, 150 in all: 101 that read, 16 that change something with two-step
+(`catalog/tools.json`, 151 in all: 102 that read, 16 that change something with two-step
 confirmation and 33 that change something with approval on the site):
 
 | Connection | Address | Actions | Read | Confirmation | Approval |
 |---|---|---|---|---|---|
 | Standard | `mcp.php` | 68, plus the ones of Pluginia plugins | 56 | 10 | 2 |
 | Extended | `mcp_extended.php` | 68 | 41 | 0 | 27 |
-| Course building | `mcp_build.php` | 14 | 4 | 6 | 4 |
+| Course building | `mcp_build.php` | 15 | 5 | 6 | 4 |
 | Complete | `mcp_full.php` | The three above together | | | |
 
 What a user is actually offered depends on the profiles the site allows, the actions the
