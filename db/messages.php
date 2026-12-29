@@ -39,4 +39,12 @@ $messageproviders = [
             'email' => MESSAGE_PERMITTED + MESSAGE_DEFAULT_ENABLED,
         ],
     ],
+    // A connection of the user is about to end (0.6.0). Only sent when the site switched on the setting
+    // "expirynotice", which is off by default; the user can switch the notification off as well.
+    'connectionexpiring' => [
+        'defaults' => [
+            'popup' => MESSAGE_PERMITTED + MESSAGE_DEFAULT_ENABLED,
+            'email' => MESSAGE_PERMITTED + MESSAGE_DEFAULT_ENABLED,
+        ],
+    ],
 ];

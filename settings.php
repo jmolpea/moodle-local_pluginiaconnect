@@ -188,6 +188,7 @@ if ($hassiteconfig) {
         $bounded('grantabsolutettl');
         $checkbox('revokeonpasswordchange');
 
+        $checkbox('expirynotice');
         // Limits.
         $heading('limits');
         foreach (

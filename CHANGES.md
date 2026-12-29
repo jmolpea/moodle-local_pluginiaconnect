@@ -5,6 +5,10 @@
 Alpha. Not for production sites. Decisions taken after the audit of 22-12-2026. Every new function is optional
 and arrives switched off, on new sites and on sites that update; what is not optional is said where it applies.
 
+Updating adds one column to the table of connections (the end date a connection was last warned about, empty
+until a warning is sent), one notification ("A connection of mine with an AI assistant is about to end") and
+one scheduled task ("Warn before connections end"), which does nothing while its setting is off.
+
 ### Connections
 
 - A connection that can no longer be used nor renewed stops being shown as active, and the hourly clean-up task
@@ -16,6 +20,15 @@ and arrives switched off, on new sites and on sites that update; what is not opt
   change waiting for approval inside the site is kept until that wait is over. This is a correction and is
   always on. On a site that updates, the first run of the task closes the connections that were already in
   this state.
+- New setting "Warn before a connection ends", off by default. When it is on, the owner of a connection gets a
+  notification of the site about a week before the connection ends, either because its date arrives
+  ("Connection lifetime") or because it has gone unused ("Connection idle time"); the text says which, with the
+  date, and what to do. One notification for each connection and end date: a connection that is used again and
+  later goes unused again may be warned about again. Each person can switch the notification off in their
+  preferences. It is sent by a new hourly task, only while the connector is on, at most 200 in one run (the
+  rest in the next), never to suspended or deleted users, and not for connections whose whole life is a week or
+  less. The end date warned about is kept in the connection, is part of the export of a user's data and is
+  deleted with the connection.
 
 ## 0.5.1-dev (unreleased)
 

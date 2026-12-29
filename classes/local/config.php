@@ -61,6 +61,7 @@ final class config {
         'grantabsolutettl' => 15552000,
         'revokeonpasswordchange' => 1,
         'ratereadminute' => 60,
+        'expirynotice' => 0,
         'ratereadday' => 2000,
         'ratewriteminute' => 10,
         'ratewriteday' => 200,

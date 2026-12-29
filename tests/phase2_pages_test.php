@@ -676,8 +676,13 @@ final class phase2_pages_test extends \advanced_testcase {
         $sink->clear();
 
         // The provider exists, so it shows in the notification preferences of the user.
-        $providers = array_column(message_get_providers_for_user($user->id), 'name', 'component');
-        $this->assertSame('connectioncreated', $providers['local_pluginiaconnect'] ?? null);
+        $providers = [];
+        foreach (message_get_providers_for_user($user->id) as $provider) {
+            if ($provider->component === 'local_pluginiaconnect') {
+                $providers[] = $provider->name;
+            }
+        }
+        $this->assertContains('connectioncreated', $providers);
 
         // An event about a user who no longer exists sends nothing and does not fail.
         token_service::notify('connection_granted', $grantid, 987654, [

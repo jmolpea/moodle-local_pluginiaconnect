@@ -220,6 +220,7 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $DB->delete_records('local_pluginiaconnect_token', ['grantid' => $grantid]);
         $DB->update_record('local_pluginiaconnect_grant', (object) [
             'id' => $grantid, 'timecreated' => $base, 'timelastused' => $base + 500, 'timeabsoluteexpiry' => $base + 90 * DAYSECS,
+            'timeexpirynotified' => $base + 29 * DAYSECS,
         ]);
         $token = static function (array $fields) use ($DB, $grantid): void {
             $DB->insert_record('local_pluginiaconnect_token', (object) array_merge([
@@ -260,6 +261,11 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertTrue(property_exists($active, 'timerevoked'));
         $this->assertNull($active->timerevoked);
         $this->assertSame('https://www.example.com/moodle/local/pluginiaconnect/mcp.php', $active->resource);
+
+        // The end date the user was warned about (0.6.0), empty when no warning was sent.
+        $this->assertSame($date($base + 29 * DAYSECS), $active->timeexpirynotified);
+        $this->assertTrue(property_exists($revoked, 'timeexpirynotified'));
+        $this->assertNull($revoked->timeexpirynotified);
 
         $this->assertSame($date($base + 180 * DAYSECS), $revoked->timeabsoluteexpiry);
         $this->assertSame($date($base + 777), $revoked->timerevoked);

@@ -106,5 +106,20 @@ function xmldb_local_pluginiaconnect_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026121400, 'local', 'pluginiaconnect');
     }
 
+    if ($oldversion < 2026122900) {
+        global $DB;
+        // 0.6.0: optional warning before a connection ends (setting "expirynotice", off unless the site switches it
+        // on). The end date a connection was last warned about is kept in the connection itself. A new message
+        // provider (connectionexpiring) and a new scheduled task (notify_expiring) are loaded from db/messages.php
+        // and db/tasks.php. No stored value changes: the new column starts empty.
+        $dbman = $DB->get_manager();
+        $table = new xmldb_table('local_pluginiaconnect_grant');
+        $field = new xmldb_field('timeexpirynotified', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'timeabsoluteexpiry');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_plugin_savepoint(true, 2026122900, 'local', 'pluginiaconnect');
+    }
+
     return true;
 }

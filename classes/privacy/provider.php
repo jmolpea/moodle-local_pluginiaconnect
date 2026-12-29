@@ -58,7 +58,7 @@ class provider implements
         $tables = [
             'grant' => [
                 'userid', 'clientid', 'profile', 'scopes', 'resource', 'actor', 'actorid', 'status', 'revokedby',
-                'timecreated', 'timelastused', 'timerevoked', 'timeabsoluteexpiry',
+                'timecreated', 'timelastused', 'timerevoked', 'timeabsoluteexpiry', 'timeexpirynotified',
             ],
             'authcode' => [
                 'codehash', 'clientid', 'userid', 'profile', 'scopes', 'redirecturi', 'codechallenge', 'resource',
@@ -207,6 +207,8 @@ class provider implements
                 // The date the connection ends by itself: not the expiry of any of its tokens.
                 'timeabsoluteexpiry' => self::datetime_or_null($grant->timeabsoluteexpiry),
                 'timerevoked' => self::datetime_or_null($grant->timerevoked),
+                // The end date the user was last warned about; empty when no warning was sent (0.6.0).
+                'timeexpirynotified' => self::datetime_or_null($grant->timeexpirynotified),
                 'tokens' => $tokens[(int) $grant->id] ?? [],
             ];
         }

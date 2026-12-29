@@ -43,4 +43,14 @@ $tasks = [
         'month' => '*',
         'dayofweek' => '*',
     ],
+    // 0.6.0: does nothing unless the site switched on the setting "expirynotice".
+    [
+        'classname' => '\local_pluginiaconnect\task\notify_expiring',
+        'blocking' => 0,
+        'minute' => 'R',
+        'hour' => '*',
+        'day' => '*',
+        'month' => '*',
+        'dayofweek' => '*',
+    ],
 ];
